@@ -265,7 +265,7 @@ export class Cell extends Component<CellProps, CellChild> {
 				CellProps & {
 					mergedAway: boolean;
 					children: Node[];
-					spannedRowCells: Array<CellMargin | { isNull: true }>;
+					spannedRowCells: Array<CellMargin | null>;
 				}
 			>(
 				`
@@ -296,7 +296,7 @@ export class Cell extends Component<CellProps, CellChild> {
 					"rowSpan": $rowEnd - $rowStart,
 					(: The margins of the continuation cells still affect row height in Word,
    					so they are preserved in spannedRowMargins. :)
-					"spannedRowCells": array {
+					"spannedRowCells": array:join(
 
 						(: Rows below this one that are still covered by the merged cell.
 						For example, the next 2 rows when rowSpan is 3. :)
@@ -311,31 +311,29 @@ export class Cell extends Component<CellProps, CellChild> {
 								docxml:spans-cell-column(., $colStart)
 							]/${QNS.w}tcPr/${QNS.w}tcMar
 
-						return
-							if (exists($tcMar)) then
-								$tcMar/map {
-									"top": docxml:length(
-										${QNS.w}top/@${QNS.w}w,
-										'twip'
-									),
-									(: Support both w:start and w:left for compatibility. :)
-									"start": docxml:length(
-										($tcMar/${QNS.w}start | $tcMar/${QNS.w}left)[1]/@${QNS.w}w,
-										'twip'
-									),
-									"bottom": docxml:length(
-										${QNS.w}bottom/@${QNS.w}w,
-										'twip'
-									),
-									(: Support both w:end and w:right for compatibility. :)
-									"end": docxml:length(
-										($tcMar/${QNS.w}end | $tcMar/${QNS.w}right)[1]/@${QNS.w}w,
-										'twip'
-									)
-								}
-							else
-								map { "isNull": true() }
-					},
+						return [
+							$tcMar/map {
+								"top": docxml:length(
+									${QNS.w}top/@${QNS.w}w,
+									'twip'
+								),
+								(: Support both w:start and w:left for compatibility. :)
+								"start": docxml:length(
+									($tcMar/${QNS.w}start | $tcMar/${QNS.w}left)[1]/@${QNS.w}w,
+									'twip'
+								),
+								"bottom": docxml:length(
+									${QNS.w}bottom/@${QNS.w}w,
+									'twip'
+								),
+								(: Support both w:end and w:right for compatibility. :)
+								"end": docxml:length(
+									($tcMar/${QNS.w}end | $tcMar/${QNS.w}right)[1]/@${QNS.w}w,
+									'twip'
+								)
+							}
+						]
+					),
 					"children": array{ ./(${QNS.w}p) },
 					"shading": ./${QNS.w}tcPr/${QNS.w}shd/docxml:ct-shd(.),
 					"borders": ./${QNS.w}tcPr/${QNS.w}tcBorders/map {
@@ -373,13 +371,8 @@ export class Cell extends Component<CellProps, CellChild> {
 			return null;
 		}
 
-		const hasSpannedRowMargins = spannedRowCells.some(
-			(margin) => !('isNull' in margin)
-		);
-		if (hasSpannedRowMargins) {
-			props.spannedRowMargins = spannedRowCells.map((margin) =>
-				'isNull' in margin ? null : margin
-			);
+		if (spannedRowCells.some((margin) => margin !== null)) {
+			props.spannedRowMargins = spannedRowCells;
 		}
 
 		// Convert the date string to a Date object.
