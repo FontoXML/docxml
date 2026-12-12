@@ -109,6 +109,19 @@ describe('Table formatting', () => {
 		}
 	);
 
+	describe('Caption and description', () => {
+		test(
+			`<w:tblPr ${ALL_NAMESPACE_DECLARATIONS}>
+				<w:tblCaption w:val="Sales per quarter" />
+				<w:tblDescription w:val="A table of sales figures" />
+			</w:tblPr>`,
+			{
+				caption: 'Sales per quarter',
+				description: 'A table of sales figures',
+			}
+		);
+	});
+
 	describe('Legacy schema for cellPadding', () => {
 		test(
 			`<w:tblPr ${ALL_NAMESPACE_DECLARATIONS}>
