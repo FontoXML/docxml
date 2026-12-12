@@ -86,6 +86,10 @@ export type ImageProps = {
 	dataExtensions?: DataExtensions;
 	title?: null | string;
 	alt?: null | string;
+	/**
+	 * The external URL that this image links to, stored in `wp:docPr/a:hlinkClick`.
+	 */
+	url?: null | string;
 	width: Length;
 	height: Length;
 	/**
@@ -123,6 +127,8 @@ export class Image extends Component<ImageProps, ImageChild> {
 			};
 		};
 	};
+	#hyperlinkRelationshipId: string | null = null;
+
 	get meta(): {
 		readonly location: string;
 		readonly mime: Promise<FileMime>;
@@ -210,6 +216,13 @@ export class Image extends Component<ImageProps, ImageChild> {
 			RelationshipType.image,
 			BinaryFile.fromData(this.props.data, location, await mime)
 		);
+
+		if (this.props.url) {
+			this.#hyperlinkRelationshipId = relationships.add(
+				RelationshipType.hyperlink,
+				this.props.url
+			);
+		}
 
 		const { svg } = extensions;
 		if (
@@ -316,7 +329,10 @@ export class Image extends Component<ImageProps, ImageChild> {
 						element ${QNS.wp}docPr {
 							attribute id { $identifier },
 							attribute name { $name },
-							attribute descr { $desc }
+							attribute descr { $desc },
+							if (exists($hyperlinkRelationshipId)) then element ${QNS.a}hlinkClick {
+								attribute ${QNS.r}id { $hyperlinkRelationshipId }
+							} else ()
 						},
 						element ${QNS.wp}cNvGraphicFramePr {
 							element ${QNS.a}graphicFrameLocks {
@@ -377,6 +393,7 @@ export class Image extends Component<ImageProps, ImageChild> {
 				height: Math.round(this.props.height.emu),
 				name: this.props.title || '',
 				desc: this.props.alt || '',
+				hyperlinkRelationshipId: this.#hyperlinkRelationshipId,
 				// A border line is drawn on the edge of the image, so it needs room outside the
 				// extent or word processors will clip it.
 				effectExtent: border
@@ -411,6 +428,11 @@ export class Image extends Component<ImageProps, ImageChild> {
 
 		const title = evaluateXPathToString(
 			`./${QNS.wp}docPr/@name/string()`,
+			inlineNode
+		);
+
+		const hyperlinkRelationshipId = evaluateXPathToString(
+			`./${QNS.wp}docPr/${QNS.a}hlinkClick/@${QNS.r}id/string()`,
 			inlineNode
 		);
 
@@ -452,6 +474,9 @@ export class Image extends Component<ImageProps, ImageChild> {
 			data: main.data,
 			dataExtensions,
 			title,
+			url: hyperlinkRelationshipId
+				? relationships.getTarget(hyperlinkRelationshipId)
+				: null,
 			width,
 			height,
 			border: extractBorderFromPicNode(picNode),
