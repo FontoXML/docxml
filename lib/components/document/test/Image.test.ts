@@ -186,3 +186,88 @@ describe('Image borders', () => {
 		expect(image.props.border).toBe(null);
 	});
 });
+
+describe('Image without data', () => {
+	function createDrawing(blipAttributes: string) {
+		return create(`
+			<w:drawing xmlns:w="${NamespaceUri.w}" xmlns:wp="${NamespaceUri.wp}" xmlns:a="${NamespaceUri.a}" xmlns:pic="${NamespaceUri.pic}" xmlns:r="${NamespaceUri.r}">
+				<wp:inline>
+					<wp:extent cx="360000" cy="360000" />
+					<wp:docPr id="1" name="Title" descr="Description" />
+					<a:graphic>
+						<a:graphicData uri="${NamespaceUri.pic}">
+							<pic:pic>
+								<pic:blipFill>
+									<a:blip ${blipAttributes} />
+								</pic:blipFill>
+							</pic:pic>
+						</a:graphicData>
+					</a:graphic>
+				</wp:inline>
+			</w:drawing>`);
+	}
+
+	function createContextWithExternalImage(): ComponentContext {
+		const context = createContext();
+		context.relationships?.meta.push({
+			id: 'rIdExternal',
+			type: RelationshipType.image,
+			target: 'https://example.com/picture.png',
+			isExternal: true,
+			isBinary: true,
+		});
+		return context;
+	}
+
+	it('keeps the data of an embedded picture', async () => {
+		const image = Image.fromNode(
+			createDrawing('r:embed="rId1"'),
+			createContext()
+		);
+
+		expect(await image.props.data).toEqual(new TextEncoder().encode('x'));
+		expect(image.props.width.emu).toBe(360000);
+	});
+
+	it('has no data when r:embed points to a relationship that does not exist', () => {
+		const image = Image.fromNode(
+			createDrawing('r:embed="rIdNope"'),
+			createContext()
+		);
+
+		expect(image.props.data).toBeUndefined();
+		expect(image.props.width.emu).toBe(360000);
+		expect(image.props.height.emu).toBe(360000);
+		expect(image.props.title).toBe('Title');
+	});
+
+	it('has no data when r:embed points to an external target', () => {
+		const image = Image.fromNode(
+			createDrawing('r:embed="rIdExternal"'),
+			createContextWithExternalImage()
+		);
+
+		expect(image.props.data).toBeUndefined();
+	});
+
+	it('has no data when the picture is only linked with r:link', () => {
+		const image = Image.fromNode(
+			createDrawing('r:link="rIdExternal"'),
+			createContextWithExternalImage()
+		);
+
+		expect(image.props.data).toBeUndefined();
+	});
+
+	it('refuses to be written back to a document', async () => {
+		const context = createContext();
+		const image = Image.fromNode(
+			createDrawing('r:embed="rIdNope"'),
+			context
+		);
+
+		await expect(
+			image.ensureRelationship(context.relationships as RelationshipsXml)
+		).rejects.toThrow('no data');
+	});
+});
