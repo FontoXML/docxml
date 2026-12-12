@@ -403,22 +403,33 @@ export class Image extends Component<ImageProps, ImageChild> {
 		{ archive, relationships }: ComponentContext
 	): Image {
 		// Important nodes
-		const inlineNode = evaluateXPathToFirstNode(`./${QNS.wp}inline`, node);
+		// A floating picture (`wp:anchor`) is read like an inline one: its position and text
+		// wrapping are not kept.
+		const inlineOrAnchorNode = evaluateXPathToFirstNode(
+			`./(${QNS.wp}inline | ${QNS.wp}anchor)`,
+			node
+		);
 		const picNode = evaluateXPathToFirstNode(
 			`./${QNS.a}graphic/${QNS.a}graphicData/${QNS.pic}pic`,
-			inlineNode
+			inlineOrAnchorNode
 		);
 
 		const title = evaluateXPathToString(
 			`./${QNS.wp}docPr/@name/string()`,
-			inlineNode
+			inlineOrAnchorNode
 		);
 
 		const width = emu(
-			evaluateXPathToNumber(`./${QNS.wp}extent/@cx/number()`, inlineNode)
+			evaluateXPathToNumber(
+				`./${QNS.wp}extent/@cx/number()`,
+				inlineOrAnchorNode
+			)
 		);
 		const height = emu(
-			evaluateXPathToNumber(`./${QNS.wp}extent/@cy/number()`, inlineNode)
+			evaluateXPathToNumber(
+				`./${QNS.wp}extent/@cy/number()`,
+				inlineOrAnchorNode
+			)
 		);
 
 		if (relationships === null) {
