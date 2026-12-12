@@ -48,7 +48,7 @@ export function parsePropsAndChildNodes(
 			evaluateXPathToFirstNode(`./${QNS.w}trPr`, node)
 		),
 		children: evaluateXPathToNodes(
-			`./${QNS.w}tc[
+			`docxml:row-cells(.)[
 				not(./${QNS.w}tcPr/${QNS.w}vMerge/@${QNS.w}val = "continue")
 			]`,
 			node
