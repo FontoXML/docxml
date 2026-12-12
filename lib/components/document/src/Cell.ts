@@ -229,12 +229,14 @@ export class Cell extends Component<CellProps, CellChild> {
 			CellProps & { mergedAway: boolean; children: Node[] }
 		>(
 			`
+				let $row := ancestor::${QNS.w}tr[1]
+
 				let $colStart := docxml:cell-column(.)
 
-				let $rowStart := count(../preceding-sibling::${QNS.w}tr)
+				let $rowStart := count($row/preceding-sibling::${QNS.w}tr)
 
-				let $firstNextRow := ../following-sibling::${QNS.w}tr[
-					child::${QNS.w}tc[docxml:spans-cell-column(., $colStart) and not(
+				let $firstNextRow := $row/following-sibling::${QNS.w}tr[
+					docxml:row-cells(.)[docxml:spans-cell-column(., $colStart) and not(
 						./${QNS.w}tcPr/${QNS.w}vMerge[
 							@${QNS.w}val = "continue" or
 							not(./@${QNS.w}val)
@@ -244,7 +246,7 @@ export class Cell extends Component<CellProps, CellChild> {
 
 				let $rowEnd := if ($firstNextRow)
 					then count($firstNextRow/preceding-sibling::${QNS.w}tr)
-					else count(../../${QNS.w}tr)
+					else count($row/../${QNS.w}tr)
 
 				let $mergeCell := boolean(./${QNS.w}tcPr/${QNS.w}vMerge[not(./@${QNS.w}val)])
 
