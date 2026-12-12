@@ -1,5 +1,6 @@
 import type { ContentTypesXml } from '../../../mod.ts';
 import type { Archive } from '../../classes/src/Archive.ts';
+import { BinaryFile } from '../../classes/src/BinaryFile.ts';
 import type { Bookmarks } from '../../classes/src/Bookmarks.ts';
 import { UnhandledXmlFile } from '../../classes/src/XmlFile.ts';
 import { RelationshipType } from '../../enums.ts';
@@ -84,9 +85,9 @@ export function castRelationshipToClass(
 		case RelationshipType.stylesWithEffects:
 			return UnhandledXmlFile.fromArchive(archive, meta.target);
 
-		case RelationshipType.attachedTemplate:
 		default:
-			// Code intelligence should tell you that `meta.type` is `never` by now:
-			throw new Error(`Unhandled relationship type "${meta.type}"`);
+			// Any other type (charts, diagrams, OLE objects, task panes, ...) is kept as opaque bytes so
+			// the package opens. The part's own relationships are not read.
+			return BinaryFile.fromArchive(archive, contentTypes, meta.target);
 	}
 }
