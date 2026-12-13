@@ -7,6 +7,9 @@ import { create, serialize } from '../../../utilities/src/dom.ts';
 import { NamespaceUri } from '../../../utilities/src/namespaces.ts';
 import { normalizeXml } from '../../../utilities/src/tests.ts';
 import { Paragraph } from '../src/Paragraph.ts';
+import { Text } from '../src/Text.ts';
+import { Hyperlink } from '../src/Hyperlink.ts';
+import { Field } from '../src/Field.ts';
 import { StructuredDocument } from '../src/StructuredDocument.ts';
 
 const emptyContext: ComponentContext = {
@@ -64,6 +67,63 @@ describe('StructuredDocument', () => {
 			);
 			expect(component.children).toHaveLength(2);
 			expect(component.children[0]).toBeInstanceOf(Paragraph);
+		});
+
+		it('parses the runs of an inline content control', () => {
+			const component = StructuredDocument.fromNode(
+				create(`
+					<w:sdt xmlns:w="${NamespaceUri.w}">
+						<w:sdtPr><w:alias w:val="Control" /></w:sdtPr>
+						<w:sdtContent>
+							<w:r><w:t>MK_P2_INLINE</w:t></w:r>
+						</w:sdtContent>
+					</w:sdt>
+				`),
+				emptyContext
+			);
+			expect(component.children).toHaveLength(1);
+			expect(component.children[0]).toBeInstanceOf(Text);
+			expect((component.children[0] as Text).children).toEqual([
+				'MK_P2_INLINE',
+			]);
+		});
+
+		it('parses a hyperlink, a simple field and a nested control inside an inline content control', () => {
+			const component = StructuredDocument.fromNode(
+				create(`
+					<w:sdt xmlns:w="${NamespaceUri.w}">
+						<w:sdtPr />
+						<w:sdtContent>
+							<w:hyperlink w:anchor="target"><w:r><w:t>link</w:t></w:r></w:hyperlink>
+							<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>
+							<w:sdt><w:sdtPr /><w:sdtContent><w:r><w:t>inner</w:t></w:r></w:sdtContent></w:sdt>
+						</w:sdtContent>
+					</w:sdt>
+				`),
+				emptyContext
+			);
+			expect(
+				component.children.map((child) => child.constructor)
+			).toEqual([Hyperlink, Field, StructuredDocument]);
+		});
+
+		it('keeps an inline content control inside its paragraph', () => {
+			const paragraph = Paragraph.fromNode(
+				create(`
+					<w:p xmlns:w="${NamespaceUri.w}">
+						<w:r><w:t xml:space="preserve">MK_P2_HOST </w:t></w:r>
+						<w:sdt>
+							<w:sdtPr><w:alias w:val="Control" /></w:sdtPr>
+							<w:sdtContent><w:r><w:t>MK_P2_INLINE</w:t></w:r></w:sdtContent>
+						</w:sdt>
+					</w:p>
+				`),
+				emptyContext
+			);
+			expect(paragraph.children).toHaveLength(2);
+			const control = paragraph.children[1] as StructuredDocument;
+			expect(control).toBeInstanceOf(StructuredDocument);
+			expect(control.children[0]).toBeInstanceOf(Text);
 		});
 
 		it('leaves props null when sdtPr is empty', () => {
@@ -139,6 +199,22 @@ describe('StructuredDocument', () => {
 	});
 
 	describe('round trip', () => {
+		it('writes the runs of an inline content control back into sdtContent', async () => {
+			const component = StructuredDocument.fromNode(
+				create(`
+					<w:sdt xmlns:w="${NamespaceUri.w}">
+						<w:sdtPr />
+						<w:sdtContent><w:r><w:t>MK_P2_INLINE</w:t></w:r></w:sdtContent>
+					</w:sdt>
+				`),
+				emptyContext
+			);
+			const node = (await component.toNode([])) as Element;
+			const texts = node.getElementsByTagNameNS(NamespaceUri.w, 't');
+			expect(texts).toHaveLength(1);
+			expect(texts[0].textContent).toBe('MK_P2_INLINE');
+		});
+
 		it('preserves props through fromNode and toNode', async () => {
 			const component = StructuredDocument.fromNode(
 				create(`

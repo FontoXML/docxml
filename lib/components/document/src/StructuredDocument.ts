@@ -1,3 +1,6 @@
+import './Field.ts';
+import './Hyperlink.ts';
+import './Text.ts';
 import {
 	Component,
 	type ComponentAncestor,
@@ -20,13 +23,23 @@ import type { MoveToRangeEnd } from '../../track-changes/src/MoveToRangeEnd.ts';
 import type { MoveToRangeStart } from '../../track-changes/src/MoveToRangeStart.ts';
 import type { BookmarkRangeEnd } from './BookmarkRangeEnd.ts';
 import type { BookmarkRangeStart } from './BookmarkRangeStart.ts';
+import type { Field } from './Field.ts';
+import type { Hyperlink } from './Hyperlink.ts';
 import type { Paragraph } from './Paragraph.ts';
 import type { Table } from './Table.ts';
+import type { Text } from './Text.ts';
 
 /**
  * A type describing the components accepted as children of {@link StructuredDocument}.
+ *
+ * A block-level content control (in the body, a cell or another content control) holds
+ * block content such as {@link Paragraph} and {@link Table}. An inline content control (in a
+ * {@link Paragraph}) holds inline content such as {@link Text}, {@link Hyperlink} and {@link Field}.
  */
 export type StructuredDocumentChild =
+	| Text
+	| Hyperlink
+	| Field
 	| Paragraph
 	| Table
 	| BookmarkRangeStart
@@ -66,7 +79,8 @@ export type StructuredDocumentProps = {
 	 *
 	 * @see https://c-rex.net/samples/ooxml/e1/Part4/OOXML_P4_DOCX_lock_topic_ID0EN6PS.html#topic_ID0EN6PS
 	 */
-	lock?: // Contents Cannot Be Edited At Runtime
+	lock?:
+		// Contents Cannot Be Edited At Runtime
 		| 'contentLocked'
 		// Contents Cannot Be Edited At Runtime And SDT Cannot Be Deleted
 		| 'sdtContentLocked'
@@ -92,6 +106,9 @@ export class StructuredDocument extends Component<
 	StructuredDocumentChild
 > {
 	public static override readonly children: string[] = [
+		'Text',
+		'Hyperlink',
+		'Field',
 		'Paragraph',
 		'Table',
 		'BookmarkRangeEnd',
@@ -175,6 +192,9 @@ export class StructuredDocument extends Component<
 					"tag": ./${QNS.w}tag/@${QNS.w}val/string()
 				},
 				"children": array{ ./${QNS.w}sdtContent/(
+					${QNS.w}r |
+					${QNS.w}hyperlink |
+					${QNS.w}fldSimple |
 					${QNS.w}p |
 					${QNS.w}tbl |
 					${QNS.w}bookmarkStart |
