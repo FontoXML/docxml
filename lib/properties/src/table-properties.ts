@@ -35,6 +35,14 @@ export type TableProperties = {
 	 */
 	strictColumnWidths?: boolean | null;
 	/**
+	 * The short title of the table, for assistive technology. Stored in `w:tblCaption`.
+	 */
+	caption?: null | string;
+	/**
+	 * A longer description of the table, for assistive technology. Stored in `w:tblDescription`.
+	 */
+	description?: null | string;
+	/**
 	 * The distance with which this table is indented from the left page boundary.
 	 */
 	indentation?: null | Length;
@@ -123,6 +131,8 @@ export function tablePropertiesFromNode(node: Node | null): TableProperties {
 						"unit": ./@${QNS.w}type/string()
 					},
 					"strictColumnWidths": boolean(./${QNS.w}tblLayout/@${QNS.w}type = "fixed"), 
+					"caption": ./${QNS.w}tblCaption/@${QNS.w}val/string(),
+					"description": ./${QNS.w}tblDescription/@${QNS.w}val/string(),
 					"change": ./${QNS.w}tblPrChange/map { 
 						"id": @${QNS.w}id/number(),
 						"author": @${QNS.w}author/string(),
@@ -210,6 +220,12 @@ export function tablePropertiesToNode(tblpr: TableProps = {}): Node {
 			if ($strictColumnWidths) then element ${QNS.w}tblLayout {
 				attribute ${QNS.w}type { "fixed" }
 			} else (),
+			if (exists($caption)) then element ${QNS.w}tblCaption {
+				attribute ${QNS.w}val { $caption }
+			} else (),
+			if (exists($description)) then element ${QNS.w}tblDescription {
+				attribute ${QNS.w}val { $description }
+			} else (),
 			if (exists($change)) then element ${QNS.w}tblPrChange { 
 				attribute ${QNS.w}id { $change('id') },
 				if (exists($change('author'))) then attribute ${QNS.w}author { $change('author') } else (),
@@ -246,6 +262,8 @@ export function tablePropertiesToNode(tblpr: TableProps = {}): Node {
 			columnBandingSize: tblpr.columnBandingSize || null,
 			rowBandingSize: tblpr.rowBandingSize || null,
 			strictColumnWidths: tblpr.strictColumnWidths || false,
+			caption: tblpr.caption || null,
+			description: tblpr.description || null,
 			change: tblpr.change
 				? {
 						id: tblpr.change.id,
