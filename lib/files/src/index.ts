@@ -87,7 +87,7 @@ export function castRelationshipToClass(
 
 		default:
 			// Any other type (charts, diagrams, OLE objects, task panes, ...) is kept as opaque bytes so
-			// the package opens. The part's own relationships are not read.
+			// the package opens. The part's own relationships are read by RelationshipsXml.
 			return BinaryFile.fromArchive(archive, contentTypes, meta.target);
 	}
 }
