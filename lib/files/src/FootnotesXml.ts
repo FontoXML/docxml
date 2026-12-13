@@ -13,17 +13,14 @@ import { Paragraph } from '../../components/document/src/Paragraph.ts';
 import { Table } from '../../components/document/src/Table.ts';
 import { Text } from '../../components/document/src/Text.ts';
 import { FileMime } from '../../enums.ts';
-import { createChildComponentsFromNodes } from '../../utilities/src/components.ts';
 import { create } from '../../utilities/src/dom.ts';
 import {
 	ALL_NAMESPACE_DECLARATIONS,
 	QNS,
 } from '../../utilities/src/namespaces.ts';
-import {
-	evaluateXPathToArray,
-	evaluateXPathToFirstNode,
-} from '../../utilities/src/xquery.ts';
+import { evaluateXPathToFirstNode } from '../../utilities/src/xquery.ts';
 import type { ContentTypesXml } from './ContentTypesXml.ts';
+import { type NoteChild, readNotesPart } from './notes.ts';
 import { type File, RelationshipsXml } from './RelationshipsXml.ts';
 
 export type FootnoteSeparatorType =
@@ -31,7 +28,7 @@ export type FootnoteSeparatorType =
 	| 'continuationSeparator'
 	| 'normal';
 
-export type FootnoteChild = Paragraph | Table;
+export type FootnoteChild = NoteChild;
 
 /**
  * A type describing a footnote.
@@ -287,37 +284,16 @@ export class FootnotesXml extends XmlFileWithContentTypes {
 		contentTypes: ContentTypesXml,
 		location: string
 	): Promise<FootnotesXml> {
-		const relsLocation = `${dirname(location)}/_rels/${basename(location)}.rels`;
-		const relationships = archive.hasFile(relsLocation)
-			? await RelationshipsXml.fromArchive(
-					archive,
-					contentTypes,
-					relsLocation
-				)
-			: undefined;
+		const { relationships, notes } = await readNotesPart(
+			archive,
+			contentTypes,
+			location,
+			'footnote'
+		);
 		const inst = new this(location, relationships);
-		evaluateXPathToArray(
-			`array {
-				/*/${QNS.w}footnote[not(@${QNS.w}type = ("separator", "continuationSeparator", "continuationNotice"))]/map {
-					"id": @${QNS.w}id/number(),
-					"content": array { ./(${QNS.w}p | ${QNS.w}tbl) },
-					"hasNumber": exists(.//${QNS.w}footnoteRef),
-					"style": (.//${QNS.w}r[${QNS.w}footnoteRef]/${QNS.w}rPr/${QNS.w}rStyle/@${QNS.w}val/string())[1]
-				}
-			}`,
-			await archive.readXml(location)
-		).forEach(({ id, content, hasNumber, style }) => {
+		notes.forEach(({ id, content, hasNumber, style }) => {
 			inst.#loadedNoteHasNumber.set(id, hasNumber);
-			inst.#footnotes.set(id, {
-				id,
-				type: 'normal',
-				style: style || undefined,
-				content: createChildComponentsFromNodes<FootnoteChild>(
-					['Paragraph', 'Table'],
-					content,
-					{ archive, relationships: inst.relationships }
-				),
-			});
+			inst.#footnotes.set(id, { id, type: 'normal', style, content });
 		});
 		return inst;
 	}

@@ -3,10 +3,9 @@ import {
 	Component,
 } from '../../../classes/src/Component.ts';
 import { RelationshipType } from '../../../enums.ts';
-import type {
-	FootnoteChild,
-	FootnotesXml,
-} from '../../../files/src/FootnotesXml.ts';
+import type { EndnotesXml } from '../../../files/src/EndnotesXml.ts';
+import type { FootnotesXml } from '../../../files/src/FootnotesXml.ts';
+import type { NoteChild } from '../../../files/src/notes.ts';
 import { registerComponent } from '../../../utilities/src/components.ts';
 import { create } from '../../../utilities/src/dom.ts';
 import { QNS } from '../../../utilities/src/namespaces.ts';
@@ -62,13 +61,13 @@ export class NoteReference extends Component<NoteReferenceProps> {
 
 	public static override readonly mixed: boolean = false;
 
-	#content: FootnoteChild[] = [];
+	#content: NoteChild[] = [];
 
 	/**
 	 * The blocks of the note this reference points to, in document order. Empty when the reference
 	 * was not read from a DOCX file, or when the package has no such note.
 	 */
-	public get content(): FootnoteChild[] {
+	public get content(): NoteChild[] {
 		return this.#content;
 	}
 
@@ -144,14 +143,15 @@ export class NoteReference extends Component<NoteReferenceProps> {
 function findNoteContent(
 	{ type, id }: NoteReferenceProps,
 	{ relationships }: ComponentContext
-): FootnoteChild[] {
-	if (type !== 'footnote') {
-		return [];
-	}
-	const footnotes = relationships?.findInstance<FootnotesXml>(
-		(meta) => meta.type === RelationshipType.footnotes
+): NoteChild[] {
+	const notesType =
+		type === 'endnote'
+			? RelationshipType.endnotes
+			: RelationshipType.footnotes;
+	const notes = relationships?.findInstance<FootnotesXml | EndnotesXml>(
+		(meta) => meta.type === notesType
 	);
-	return footnotes?.get(id)?.content ?? [];
+	return notes?.get(id)?.content ?? [];
 }
 
 registerComponent(NoteReference);

@@ -251,11 +251,13 @@ export {
 	type DocumentChild,
 	type DocumentXml,
 } from './lib/files/src/DocumentXml.ts';
+export { type Endnote, type EndnotesXml } from './lib/files/src/EndnotesXml.ts';
 export {
 	type Footnote,
 	type FootnoteChild,
 	type FootnotesXml,
 } from './lib/files/src/FootnotesXml.ts';
+export { type NoteChild } from './lib/files/src/notes.ts';
 export {
 	type FooterXml,
 	type HeaderFooterChild,

@@ -6,6 +6,7 @@ import { RelationshipType } from '../../enums.ts';
 import { CommentsXml } from './CommentsXml.ts';
 import { CustomPropertiesXml } from './CustomPropertiesXml.ts';
 import { DocumentXml } from './DocumentXml.ts';
+import { EndnotesXml } from './EndnotesXml.ts';
 import { FootnotesXml } from './FootnotesXml.ts';
 import { FooterXml, HeaderXml } from './HeaderFooterXml.ts';
 import { NumberingXml } from './NumberingXml.ts';
@@ -14,7 +15,6 @@ import { SettingsXml } from './SettingsXml.ts';
 import { StylesXml } from './StylesXml.ts';
 import { ThemeXml } from './ThemeXml.ts';
 import { CorePropertiesXml } from './wip/CorePropertiesXml.ts';
-import { EndnotesXml } from './wip/EndnotesXml.ts';
 import { ExtendedPropertiesXml } from './wip/ExtendedPropertiesXml.ts';
 import { FontTableXml } from './wip/FontTableXml.ts';
 import { WebSettingsXml } from './wip/WebSettingsXml.ts';
@@ -38,7 +38,7 @@ export function castRelationshipToClass(
 		case RelationshipType.corePropertiesAlternative:
 			return CorePropertiesXml.fromArchive(archive, meta.target);
 		case RelationshipType.endnotes:
-			return EndnotesXml.fromArchive(archive, meta.target);
+			return EndnotesXml.fromArchive(archive, contentTypes, meta.target);
 		case RelationshipType.extendedProperties:
 			return ExtendedPropertiesXml.fromArchive(archive, meta.target);
 		case RelationshipType.fontTable:
