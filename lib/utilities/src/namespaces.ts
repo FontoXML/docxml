@@ -52,6 +52,8 @@ export const NamespaceUri = {
 	asvg: 'http://schemas.microsoft.com/office/drawing/2016/SVG/main',
 	a14: 'http://schemas.microsoft.com/office/drawing/2010/main',
 	pic: 'http://schemas.openxmlformats.org/drawingml/2006/picture',
+	c: 'http://schemas.openxmlformats.org/drawingml/2006/chart',
+	dgm: 'http://schemas.openxmlformats.org/drawingml/2006/diagram',
 };
 
 /**

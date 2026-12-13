@@ -311,6 +311,7 @@ export class DocumentXml extends XmlFileWithContentTypes {
 		const componentContext: ComponentContext = {
 			archive,
 			relationships,
+			contentTypes,
 			bookmarks: context?.bookmarks,
 		};
 		doc.set(

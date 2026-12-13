@@ -59,6 +59,12 @@ export {
 	type CellProps,
 } from './lib/components/document/src/Cell.ts';
 export {
+	DrawingObject,
+	type DrawingObjectChild,
+	type DrawingObjectKind,
+	type DrawingObjectProps,
+} from './lib/components/document/src/DrawingObject.ts';
+export {
 	Field,
 	type FieldChild,
 	type FieldProps,
@@ -258,3 +264,4 @@ export { type SettingsXml } from './lib/files/src/SettingsXml.ts';
 export { type StylesXml } from './lib/files/src/StylesXml.ts';
 export { ThemeXml } from './lib/files/src/ThemeXml.ts';
 export { type ChangeInformation } from './lib/utilities/src/changes.ts';
+export { type RelatedPart } from './lib/utilities/src/related-parts.ts';
