@@ -15,7 +15,7 @@ const RELS_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const REL_TYPE =
 	'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-function docxArchive(body: string, footnotes: string): Archive {
+function docxArchive(body: string, footnotes: string, endnotes = ''): Archive {
 	return new Archive()
 		.addTextFile(
 			'[Content_Types].xml',
@@ -24,6 +24,7 @@ function docxArchive(body: string, footnotes: string): Archive {
 				<Default Extension="xml" ContentType="application/xml"/>
 				<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 				<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>
+				<Override PartName="/word/endnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.endnotes+xml"/>
 			</Types>`
 		)
 		.addTextFile(
@@ -36,6 +37,7 @@ function docxArchive(body: string, footnotes: string): Archive {
 			'word/_rels/document.xml.rels',
 			`<Relationships xmlns="${RELS_NS}">
 				<Relationship Id="rId1" Type="${REL_TYPE}/footnotes" Target="footnotes.xml"/>
+				<Relationship Id="rId2" Type="${REL_TYPE}/endnotes" Target="endnotes.xml"/>
 			</Relationships>`
 		)
 		.addTextFile(
@@ -49,6 +51,14 @@ function docxArchive(body: string, footnotes: string): Archive {
 				<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>
 				${footnotes}
 			</w:footnotes>`
+		)
+		.addTextFile(
+			'word/endnotes.xml',
+			`<w:endnotes xmlns:w="${W_NS}">
+				<w:endnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:endnote>
+				<w:endnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:endnote>
+				${endnotes}
+			</w:endnotes>`
 		);
 }
 
@@ -59,9 +69,13 @@ async function firstParagraphRuns(docx: Docx): Promise<Text[]> {
 	);
 }
 
-async function readRuns(body: string, footnotes = ''): Promise<Text[]> {
+async function readRuns(
+	body: string,
+	footnotes = '',
+	endnotes = ''
+): Promise<Text[]> {
 	return firstParagraphRuns(
-		await Docx.fromArchive(docxArchive(body, footnotes))
+		await Docx.fromArchive(docxArchive(body, footnotes, endnotes))
 	);
 }
 
@@ -145,12 +159,19 @@ describe('NoteReference', () => {
 		]);
 	});
 
-	it('reads an endnote reference as an endnote', async () => {
+	it('reads an endnote reference with the blocks of its endnote', async () => {
 		const [referenceRun] = await readRuns(
-			`<w:p><w:r><w:endnoteReference w:id="1"/></w:r></w:p>`
+			`<w:p><w:r><w:rPr><w:rStyle w:val="EndnoteReference"/></w:rPr><w:endnoteReference w:id="1"/></w:r></w:p>`,
+			`<w:footnote w:id="1"><w:p><w:r><w:t>Not this footnote</w:t></w:r></w:p></w:footnote>`,
+			`<w:endnote w:id="1"><w:p>
+				<w:r><w:rPr><w:rStyle w:val="EndnoteReference"/></w:rPr><w:endnoteRef/></w:r>
+				<w:r><w:t xml:space="preserve"> The endnote</w:t></w:r>
+			</w:p></w:endnote>`
 		);
 
-		expect(noteReferenceIn(referenceRun).props.type).toBe('endnote');
+		const reference = noteReferenceIn(referenceRun);
+		expect(reference.props.type).toBe('endnote');
+		expect(reference.content.map(textOf)).toEqual([' The endnote']);
 	});
 
 	it('has no content when the package has no such note', async () => {
