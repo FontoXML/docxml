@@ -15,6 +15,7 @@ import {
 	evaluateXPathToString,
 } from '../../../utilities/src/xquery.ts';
 import { Image } from '../src/Image.ts';
+import { Text } from '../src/Text.ts';
 
 function createContext(): ComponentContext {
 	return {
@@ -184,5 +185,71 @@ describe('Image borders', () => {
 		);
 
 		expect(image.props.border).toBe(null);
+	});
+});
+
+describe('Drawings that are not pictures', () => {
+	const NS = `xmlns:w="${NamespaceUri.w}" xmlns:wp="${NamespaceUri.wp}" xmlns:a="${NamespaceUri.a}" xmlns:r="${NamespaceUri.r}"`;
+	const chart = `
+		<w:drawing ${NS}>
+			<wp:inline>
+				<wp:extent cx="1270000" cy="762000" />
+				<wp:docPr id="10" name="Chart 1" />
+				<a:graphic>
+					<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">
+						<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId9" />
+					</a:graphicData>
+				</a:graphic>
+			</wp:inline>
+		</w:drawing>`;
+	const smartArt = `
+		<w:drawing ${NS}>
+			<wp:anchor>
+				<wp:extent cx="1270000" cy="762000" />
+				<wp:docPr id="11" name="Diagram 1" />
+				<a:graphic>
+					<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram">
+						<dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rId5" r:lo="rId6" r:qs="rId7" r:cs="rId8" />
+					</a:graphicData>
+				</a:graphic>
+			</wp:anchor>
+		</w:drawing>`;
+
+	it('does not treat a chart as an image', () => {
+		expect(Image.matchesNode(create(chart))).toBe(false);
+	});
+
+	it('does not treat SmartArt as an image', () => {
+		expect(Image.matchesNode(create(smartArt))).toBe(false);
+	});
+
+	it('still treats a picture as an image', () => {
+		expect(
+			Image.matchesNode(
+				create(`
+					<w:drawing ${NS} xmlns:pic="${NamespaceUri.pic}">
+						<wp:inline>
+							<a:graphic>
+								<a:graphicData uri="${NamespaceUri.pic}">
+									<pic:pic />
+								</a:graphicData>
+							</a:graphic>
+						</wp:inline>
+					</w:drawing>`)
+			)
+		).toBe(true);
+	});
+
+	it('parses a run that holds a chart, keeping its text', () => {
+		const text = Text.fromNode(
+			create(`
+				<w:r ${NS}>
+					<w:t>Before the chart</w:t>
+					${chart}
+				</w:r>`),
+			createContext()
+		);
+
+		expect(text.children).toEqual(['Before the chart']);
 	});
 });
