@@ -145,6 +145,7 @@ export class Text extends Component<TextProps, TextChild> {
 							${QNS.w}br,
 							${QNS.w}tab,
 							${QNS.w}drawing,
+							${QNS.w}pict,
 							${QNS.w}t/text(),
 							${QNS.w}fldChar,
 							${QNS.w}instrText,
