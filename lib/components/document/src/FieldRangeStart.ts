@@ -21,6 +21,15 @@ export type FieldRangeStartChild = never;
 export type FieldRangeStartProps = {
 	isDirty?: boolean;
 	isLocked?: boolean;
+	/**
+	 * The state of a form checkbox field, stored in `w:ffData/w:checkBox`. `default` is the state
+	 * the checkbox resets to. `checked` is its current state, or `null` when it is not set, in
+	 * which case the checkbox is in its default state.
+	 */
+	checkBox?: null | {
+		default: boolean;
+		checked: null | boolean;
+	};
 };
 
 /**
@@ -44,12 +53,25 @@ export class FieldRangeStart extends Component<
 				element ${QNS.w}fldChar {
 					attribute ${QNS.w}fldCharType { "begin" },
 					if ($isDirty) then attribute ${QNS.w}dirty { "1" } else (),
-					if ($isLocked) then attribute ${QNS.w}fldLock { "1" } else ()
+					if ($isLocked) then attribute ${QNS.w}fldLock { "1" } else (),
+					if (exists($checkBox)) then element ${QNS.w}ffData {
+						element ${QNS.w}checkBox {
+							(: The schema requires a size choice in w:checkBox :)
+							element ${QNS.w}sizeAuto {},
+							element ${QNS.w}default {
+								attribute ${QNS.w}val { if ($checkBox('default')) then "1" else "0" }
+							},
+							if (exists($checkBox('checked'))) then element ${QNS.w}checked {
+								attribute ${QNS.w}val { if ($checkBox('checked')) then "1" else "0" }
+							} else ()
+						}
+					} else ()
 				}
 			`,
 			{
 				isDirty: !!this.props.isDirty,
 				isLocked: !!this.props.isLocked,
+				checkBox: this.props.checkBox || null,
 			}
 		);
 	}
@@ -73,7 +95,11 @@ export class FieldRangeStart extends Component<
 				`
 					map {
 						"isDirty": docxml:st-on-off(@${QNS.w}dirty),
-						"isLocked": docxml:st-on-off(@${QNS.w}fldLock)
+						"isLocked": docxml:st-on-off(@${QNS.w}fldLock),
+						"checkBox": ./${QNS.w}ffData/${QNS.w}checkBox/map {
+							"default": docxml:ct-on-off(./${QNS.w}default),
+							"checked": if (exists(./${QNS.w}checked)) then docxml:ct-on-off(./${QNS.w}checked) else ()
+						}
 					}
 				`,
 				node

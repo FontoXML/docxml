@@ -1,5 +1,5 @@
 import { expect } from 'std/expect';
-import { describe } from 'std/testing/bdd';
+import { describe, it } from 'std/testing/bdd';
 
 import {
 	type FieldNames,
@@ -9,7 +9,10 @@ import {
 } from '../../../../mod.ts';
 import { create, serialize } from '../../../utilities/src/dom.ts';
 import { NamespaceUri, QNS } from '../../../utilities/src/namespaces.ts';
-import { evaluateXPathToString } from '../../../utilities/src/xquery.ts';
+import {
+	evaluateXPathToBoolean,
+	evaluateXPathToString,
+} from '../../../utilities/src/xquery.ts';
 
 describe('FieldDefinition', () => {
 	const newFieldDefNode = create(
@@ -54,6 +57,73 @@ describe('FieldRangeStart', () => {
 			newFieldRange
 		);
 		expect(fieldRangeType).toBe('begin');
+	});
+});
+
+describe('FieldRangeStart form checkbox', () => {
+	const parse = (checkBox: string) =>
+		FieldRangeStart.fromNode(
+			create(
+				`<w:fldChar xmlns:w="${NamespaceUri.w}" w:fldCharType="begin">
+					<w:ffData>
+						<w:checkBox>${checkBox}</w:checkBox>
+					</w:ffData>
+				</w:fldChar>`
+			)
+		);
+
+	it('parses the default and checked state', () => {
+		const { checkBox } = parse(
+			'<w:sizeAuto/><w:default w:val="1"/><w:checked w:val="0"/>'
+		).props;
+		expect(checkBox).toEqual({ default: true, checked: false });
+	});
+
+	it('treats w:checked without w:val as checked', () => {
+		const { checkBox } = parse('<w:default w:val="0"/><w:checked/>').props;
+		expect(checkBox).toEqual({ default: false, checked: true });
+	});
+
+	it('leaves checked empty when there is no w:checked', () => {
+		const { checkBox } = parse('<w:default w:val="1"/>').props;
+		expect(checkBox).toEqual({ default: true, checked: null });
+	});
+
+	it('parses no checkbox when there is no w:ffData', () => {
+		const { checkBox } = FieldRangeStart.fromNode(
+			create(
+				`<w:fldChar xmlns:w="${NamespaceUri.w}" w:fldCharType="begin"/>`
+			)
+		).props;
+		expect(checkBox).toBe(null);
+	});
+
+	it('serializes the checkbox state', () => {
+		const node = new FieldRangeStart({
+			checkBox: { default: false, checked: true },
+		}).toNode([]);
+		const { checkBox } = FieldRangeStart.fromNode(node).props;
+		expect(checkBox).toEqual({ default: false, checked: true });
+	});
+
+	it('does not serialize w:checked when checked is empty', () => {
+		const node = new FieldRangeStart({
+			checkBox: { default: true, checked: null },
+		}).toNode([]);
+		expect(
+			evaluateXPathToBoolean(`exists(descendant::${QNS.w}checked)`, node)
+		).toBe(false);
+		expect(FieldRangeStart.fromNode(node).props.checkBox).toEqual({
+			default: true,
+			checked: null,
+		});
+	});
+
+	it('does not serialize w:ffData without a checkbox', () => {
+		const node = new FieldRangeStart({}).toNode([]);
+		expect(evaluateXPathToBoolean(`exists(./${QNS.w}ffData)`, node)).toBe(
+			false
+		);
 	});
 });
 
