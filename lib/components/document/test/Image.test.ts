@@ -15,6 +15,7 @@ import {
 	evaluateXPathToString,
 } from '../../../utilities/src/xquery.ts';
 import { Image } from '../src/Image.ts';
+import { FileMime, RelationshipType } from '../../../enums.ts';
 
 function createContext(): ComponentContext {
 	return {
@@ -244,5 +245,105 @@ describe('Image in a floating drawing', () => {
 		expect(image.props.width.emu).toBe(720000);
 		expect(image.props.height.emu).toBe(360000);
 		expect(image.props.title).toBe('Title');
+	});
+});
+
+describe('Image hyperlink', () => {
+	it('parses the hyperlink from wp:docPr/a:hlinkClick', () => {
+		const context = createContext();
+		context.relationships?.meta.push({
+			id: 'rId2',
+			type: RelationshipType.hyperlink,
+			target: 'https://example.com/',
+			isExternal: true,
+			isBinary: false,
+		});
+		const image = Image.fromNode(
+			create(`
+				<w:drawing xmlns:w="${NamespaceUri.w}" xmlns:wp="${NamespaceUri.wp}" xmlns:a="${NamespaceUri.a}" xmlns:pic="${NamespaceUri.pic}" xmlns:r="${NamespaceUri.r}">
+					<wp:inline>
+						<wp:extent cx="360000" cy="360000" />
+						<wp:docPr id="1" name="Title">
+							<a:hlinkClick r:id="rId2" />
+						</wp:docPr>
+						<a:graphic>
+							<a:graphicData uri="${NamespaceUri.pic}">
+								<pic:pic>
+									<pic:blipFill>
+										<a:blip r:embed="rId1" />
+									</pic:blipFill>
+								</pic:pic>
+							</a:graphicData>
+						</a:graphic>
+					</wp:inline>
+				</w:drawing>`),
+			context
+		);
+
+		expect(image.props.url).toBe('https://example.com/');
+	});
+
+	it('parses no hyperlink when the image has none', () => {
+		const image = Image.fromNode(
+			create(`
+				<w:drawing xmlns:w="${NamespaceUri.w}" xmlns:wp="${NamespaceUri.wp}" xmlns:a="${NamespaceUri.a}" xmlns:pic="${NamespaceUri.pic}" xmlns:r="${NamespaceUri.r}">
+					<wp:inline>
+						<wp:extent cx="360000" cy="360000" />
+						<wp:docPr id="1" name="Title" />
+						<a:graphic>
+							<a:graphicData uri="${NamespaceUri.pic}">
+								<pic:pic>
+									<pic:blipFill>
+										<a:blip r:embed="rId1" />
+									</pic:blipFill>
+								</pic:pic>
+							</a:graphicData>
+						</a:graphic>
+					</wp:inline>
+				</w:drawing>`),
+			createContext()
+		);
+
+		expect(image.props.url).toBe(null);
+	});
+
+	it('serializes the hyperlink as an external relationship', async () => {
+		const relationships = new RelationshipsXml(
+			'word/_rels/document.xml.rels'
+		);
+		const image = new Image({
+			data: Promise.resolve(new Uint8Array([1])),
+			mime: FileMime.png,
+			width: cm(1),
+			height: cm(1),
+			url: 'https://example.com/',
+		});
+		await image.ensureRelationship(relationships);
+		const node = image.toNode([]);
+
+		const id = evaluateXPathToString(
+			`descendant::${QNS.wp}docPr/${QNS.a}hlinkClick/@${QNS.r}id/string()`,
+			node
+		);
+		expect(relationships.getTarget(id)).toBe('https://example.com/');
+		expect(
+			relationships.meta.find((meta) => meta.id === id)?.isExternal
+		).toBe(true);
+	});
+
+	it('does not serialize a hyperlink when no url is given', () => {
+		const node = new Image({
+			data: Promise.resolve(new Uint8Array()),
+			width: cm(1),
+			height: cm(1),
+			relationshipId: 'rId1',
+		}).toNode([]);
+
+		expect(
+			evaluateXPathToBoolean(
+				`exists(descendant::${QNS.a}hlinkClick)`,
+				node
+			)
+		).toBe(false);
 	});
 });
