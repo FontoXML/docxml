@@ -3,6 +3,7 @@ import type { ContentTypesXml } from '../../files/src/ContentTypesXml.ts';
 import type { ArchiveContext } from '../../files/src/index.ts';
 import { parse } from '../../utilities/src/dom.ts';
 import type { Archive } from './Archive.ts';
+import type { RelationshipsXml } from '../../files/src/RelationshipsXml.ts';
 import type { BinaryFile } from './BinaryFile.ts';
 
 abstract class XmlFileBase {
@@ -84,6 +85,12 @@ export class XmlFile extends XmlFileBase {
 export class UnhandledXmlFile extends XmlFile {
 	#xml: string;
 
+	/**
+	 * The relationships of this part itself (its own `_rels` file), if it has any. They are kept so
+	 * the parts they point at survive a round trip, but not interpreted.
+	 */
+	public relationships: RelationshipsXml | null = null;
+
 	protected constructor(location: string, xml: string) {
 		super(location);
 		this.#xml = xml;
@@ -91,6 +98,10 @@ export class UnhandledXmlFile extends XmlFile {
 
 	protected override toNode(): Document {
 		return parse(this.#xml);
+	}
+
+	public override getRelated(): Array<XmlFileBase | BinaryFile> {
+		return [this, ...(this.relationships?.getRelated() ?? [])];
 	}
 
 	public static override async fromArchive(

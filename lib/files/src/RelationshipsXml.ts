@@ -1,4 +1,4 @@
-import { dirname, join, relative } from '@util-path';
+import { basename, dirname, join, relative } from '@util-path';
 
 import type { ContentTypesXml } from '../../../mod.ts';
 import type { Archive } from '../../classes/src/Archive.ts';
@@ -6,6 +6,7 @@ import { BinaryFile } from '../../classes/src/BinaryFile.ts';
 import {
 	type XmlFile,
 	XmlFileWithContentTypes,
+	UnhandledXmlFile,
 } from '../../classes/src/XmlFile.ts';
 import { FileMime, RelationshipType } from '../../enums.ts';
 import { create } from '../../utilities/src/dom.ts';
@@ -205,7 +206,9 @@ export class RelationshipsXml extends XmlFileWithContentTypes {
 		archive: Archive,
 		contentTypes: ContentTypesXml,
 		location: string,
-		context?: ArchiveContext
+		context?: ArchiveContext,
+		seen: ReadonlySet<string> = new Set([location]),
+		isOwnRelationshipsOfKeptPart = false
 	): Promise<RelationshipsXml> {
 		const meta = evaluateXPathToArray(
 			`
@@ -225,34 +228,102 @@ export class RelationshipsXml extends XmlFileWithContentTypes {
 			isBinary: meta.type === RelationshipType.image,
 		})) as RelationshipMeta[];
 
-		const instances = (
-			await Promise.all(
-				meta
-					.filter((meta) => !meta.isExternal)
-					.map(async (meta) => ({
-						...meta,
-						instance: meta.isBinary
-							? await BinaryFile.fromArchive(
-									archive,
-									contentTypes,
-									meta.target
-								)
-							: await castRelationshipToClass(
-									archive,
-									contentTypes,
-									{
-										type: meta.type,
-										target: meta.target,
-									},
-									context
-								),
-					}))
-			)
-		).reduce((map, { id, instance }) => {
-			map.set(id, instance);
+		const readInstance = async (meta: RelationshipMeta): Promise<File> =>
+			withOwnRelationships(
+				archive,
+				contentTypes,
+				meta.target,
+				context,
+				seen,
+				meta.isBinary
+					? BinaryFile.fromArchive(archive, contentTypes, meta.target)
+					: await castRelationshipToClass(
+							archive,
+							contentTypes,
+							{ type: meta.type, target: meta.target },
+							context
+						)
+			);
+
+		const resolved = await Promise.all(
+			meta
+				.filter((meta) => !meta.isExternal)
+				.map(async (meta) => {
+					if (!isOwnRelationshipsOfKeptPart) {
+						return { meta, instance: await readInstance(meta) };
+					}
+					try {
+						if (!archive.hasFile(meta.target)) {
+							return { meta, instance: null };
+						}
+						return { meta, instance: await readInstance(meta) };
+					} catch {
+						return { meta, instance: null };
+					}
+				})
+		);
+		const unreadable = new Set(
+			resolved.filter(({ instance }) => !instance).map(({ meta }) => meta)
+		);
+		const instances = resolved.reduce((map, { meta, instance }) => {
+			if (instance) {
+				map.set(meta.id, instance);
+			}
 			return map;
 		}, new Map<string, File>());
 
-		return new RelationshipsXml(location, meta, instances);
+		return new RelationshipsXml(
+			location,
+			unreadable.size
+				? meta.filter((meta) => !unreadable.has(meta))
+				: meta,
+			instances
+		);
 	}
+}
+
+/**
+ * A part docxml keeps without understanding it can have relationships of its own, for example a
+ * chart that points at its embedded workbook. Read them, so the parts they point at survive a
+ * round trip. A part that was already visited is skipped, so a cycle cannot loop forever.
+ *
+ * Those relationships are read leniently: a target that is missing from the package, or has no
+ * content type, is left out instead of failing, so a package that opens without reading them
+ * still opens. Leaving it out also keeps the written `.rels` from pointing at a part that is not
+ * written.
+ */
+async function withOwnRelationships<F extends File>(
+	archive: Archive,
+	contentTypes: ContentTypesXml,
+	location: string,
+	context: ArchiveContext | undefined,
+	seen: ReadonlySet<string>,
+	file: Promise<F> | F
+): Promise<F> {
+	const instance = await file;
+	if (!(
+		instance instanceof BinaryFile || instance instanceof UnhandledXmlFile
+	)) {
+		return instance;
+	}
+	const relationshipsLocation = join(
+		dirname(location),
+		'_rels',
+		`${basename(location)}.rels`
+	);
+	if (
+		seen.has(relationshipsLocation) ||
+		!archive.hasFile(relationshipsLocation)
+	) {
+		return instance;
+	}
+	instance.relationships = await RelationshipsXml.fromArchive(
+		archive,
+		contentTypes,
+		relationshipsLocation,
+		context,
+		new Set([...seen, relationshipsLocation]),
+		true
+	);
+	return instance;
 }
