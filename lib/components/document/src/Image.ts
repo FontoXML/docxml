@@ -18,6 +18,7 @@ import { type Length, emu } from '../../../utilities/src/length.ts';
 import { getMimeTypeForUint8Array } from '../../../utilities/src/mime-types.ts';
 import { NamespaceUri, QNS } from '../../../utilities/src/namespaces.ts';
 import {
+	evaluateXPathToBoolean,
 	evaluateXPathToFirstNode,
 	evaluateXPathToNodes,
 	evaluateXPathToNumber,
@@ -422,10 +423,18 @@ export class Image extends Component<ImageProps, ImageChild> {
 	}
 
 	/**
-	 * Asserts whether or not a given XML node correlates with this component.
+	 * Asserts whether or not a given XML node correlates with this component. A drawing only
+	 * holds an image if its graphic data holds a picture: charts, SmartArt and shapes are
+	 * drawings too, but they have no blip to read.
 	 */
 	static override matchesNode(node: Node): boolean {
-		return node.nodeName === 'w:drawing';
+		return (
+			node.nodeName === 'w:drawing' &&
+			evaluateXPathToBoolean(
+				`exists(./*/${QNS.a}graphic/${QNS.a}graphicData/${QNS.pic}pic)`,
+				node
+			)
+		);
 	}
 
 	/**
