@@ -59,14 +59,58 @@ type AbstractNumbering = {
 	}>;
 };
 
+type NumberingLevel = AbstractNumbering['levels'][number];
+
 type AbstractNumberingWithOptionalId = Omit<AbstractNumbering, 'id'> & {
 	id?: number;
+};
+
+/**
+ * Correlates with <w:lvlOverride>: a per-level change that a concrete numbering applies over its
+ * abstract numbering.
+ */
+type LevelOverride = {
+	/**
+	 * The zero-based level this override applies to.
+	 */
+	level: number;
+	/**
+	 * Correlates with <w:startOverride>. When present, it wins over every other start value.
+	 */
+	start?: number | null;
+	/**
+	 * Correlates with the <w:lvl> inside the override. When present, it replaces the whole level
+	 * of the abstract numbering.
+	 */
+	definition?: NumberingLevel | null;
 };
 
 type ConcreteNumbering = {
 	id: number;
 	abstract: number;
+	overrides?: LevelOverride[];
 };
+
+type LevelFromNode = Omit<NumberingLevel, 'paragraph' | 'text'> & {
+	pPr: Element | null;
+	rPr: Element | null;
+};
+
+async function levelToVariable({ paragraph, text, ...level }: NumberingLevel) {
+	return {
+		...level,
+		pPr: paragraph ? await paragraphPropertiesToNode(paragraph) : null,
+		rPr: text ? await textPropertiesToNode(text) : null,
+	};
+}
+
+function levelFromVariable({ pPr, rPr, ...level }: LevelFromNode) {
+	return {
+		...level,
+		paragraph: paragraphPropertiesFromNode(pPr),
+		text: textPropertiesFromNode(rPr),
+	};
+}
 
 export class NumberingXml extends XmlFile {
 	public static override contentType = FileMime.numbering;
@@ -107,12 +151,15 @@ export class NumberingXml extends XmlFile {
 	 * Register a concrete implementation of an abstract numbering style and return the concrete
 	 * identifier.
 	 */
-	public addImplementation(abstract: number): number {
+	public addImplementation(
+		abstract: number,
+		overrides: LevelOverride[] = []
+	): number {
 		if (!this.abstracts.has(abstract)) {
 			throw new Error(`No abstract numbering at ID "${abstract}"`);
 		}
 		const id = this.implementations.getNextAvailableKey();
-		this.implementations.add({ id, abstract });
+		this.implementations.add({ id, abstract, overrides });
 		return id;
 	}
 
@@ -134,39 +181,51 @@ export class NumberingXml extends XmlFile {
 		return create(
 			`<w:numbering ${ALL_NAMESPACE_DECLARATIONS}>
 				{
-					for $abstract in array:flatten($abstracts)
-						return element ${QNS.w}abstractNum {
-							attribute ${QNS.w}abstractNumId { $abstract('id') },
-							if ($abstract('type')) then element ${QNS.w}multiLevelType {
-								attribute ${QNS.w}val { $abstract('type') }
+					let $level := function($lvl, $index) {
+						element ${QNS.w}lvl {
+							attribute ${QNS.w}ilvl { $index },
+							if (exists($lvl('start'))) then element ${QNS.w}start {
+								attribute ${QNS.w}val { $lvl('start') }
 							} else (),
-							for $index in (0 to count(array:flatten($abstract('levels'))) - 1)
-								let $lvl := $abstract('levels')($index + 1)
-								return element ${QNS.w}lvl {
-									attribute ${QNS.w}ilvl { $index },
-									if (exists($lvl('start'))) then element ${QNS.w}start {
-										attribute ${QNS.w}val { $lvl('start') }
-									} else (),
-									if (exists($lvl('format'))) then element ${QNS.w}numFmt {
-										attribute ${QNS.w}val { $lvl('format') }
-									} else (),
-									if (exists($lvl('affix'))) then element ${QNS.w}lvlText {
-										attribute ${QNS.w}val { $lvl('affix') }
-									} else (),
-									if (exists($lvl('alignment'))) then element ${QNS.w}lvlJc {
-										attribute ${QNS.w}val { $lvl('alignment') }
-									} else (),
-									$lvl('pPr'),
-									$lvl('rPr')
-								}
-						},
-					for $concrete in array:flatten($implementations)
-						return element ${QNS.w}num {
-							attribute ${QNS.w}numId { $concrete('id') },
-							element ${QNS.w}abstractNumId {
-								attribute ${QNS.w}val { $concrete('abstract') }
-							}
+							if (exists($lvl('format'))) then element ${QNS.w}numFmt {
+								attribute ${QNS.w}val { $lvl('format') }
+							} else (),
+							if (exists($lvl('affix'))) then element ${QNS.w}lvlText {
+								attribute ${QNS.w}val { $lvl('affix') }
+							} else (),
+							if (exists($lvl('alignment'))) then element ${QNS.w}lvlJc {
+								attribute ${QNS.w}val { $lvl('alignment') }
+							} else (),
+							$lvl('pPr'),
+							$lvl('rPr')
 						}
+					}
+					return (
+						for $abstract in array:flatten($abstracts)
+							return element ${QNS.w}abstractNum {
+								attribute ${QNS.w}abstractNumId { $abstract('id') },
+								if ($abstract('type')) then element ${QNS.w}multiLevelType {
+									attribute ${QNS.w}val { $abstract('type') }
+								} else (),
+								for $index in (0 to count(array:flatten($abstract('levels'))) - 1)
+									return $level($abstract('levels')($index + 1), $index)
+							},
+						for $concrete in array:flatten($implementations)
+							return element ${QNS.w}num {
+								attribute ${QNS.w}numId { $concrete('id') },
+								element ${QNS.w}abstractNumId {
+									attribute ${QNS.w}val { $concrete('abstract') }
+								},
+								for $override in array:flatten($concrete('overrides'))
+									return element ${QNS.w}lvlOverride {
+										attribute ${QNS.w}ilvl { $override('level') },
+										if (exists($override('start'))) then element ${QNS.w}startOverride {
+											attribute ${QNS.w}val { $override('start') }
+										} else (),
+										if (exists($override('definition'))) then $level($override('definition'), $override('level')) else ()
+									}
+							}
+						)
 				}
 			</w:numbering>`,
 			{
@@ -174,23 +233,25 @@ export class NumberingXml extends XmlFile {
 					this.abstracts.array().map(async (abstract) => ({
 						...abstract,
 						levels: await Promise.all(
-							abstract.levels.map(
-								async ({ paragraph, text, ...level }) => ({
-									...level,
-									pPr: paragraph
-										? await paragraphPropertiesToNode(
-												paragraph
-										  )
-										: null,
-									rPr: text
-										? await textPropertiesToNode(text)
+							abstract.levels.map(levelToVariable)
+						),
+					}))
+				),
+				implementations: await Promise.all(
+					this.implementations.array().map(async (concrete) => ({
+						...concrete,
+						overrides: await Promise.all(
+							(concrete.overrides ?? []).map(
+								async ({ definition, ...override }) => ({
+									...override,
+									definition: definition
+										? await levelToVariable(definition)
 										: null,
 								})
 							)
 						),
 					}))
 				),
-				implementations: this.implementations.array(),
 			},
 			true
 		);
@@ -199,32 +260,39 @@ export class NumberingXml extends XmlFile {
 	public static fromNode(dom: Document, location: string): NumberingXml {
 		const instance = new NumberingXml(location);
 		const { implementations, abstracts } = evaluateXPathToMap<{
-			implementations: ConcreteNumbering[];
-			abstracts: (Omit<AbstractNumbering, 'levels'> & {
-				levels: ((AbstractNumbering['levels'] extends Array<infer P>
-					? P
-					: never) & {
-					pPr: Element | null;
-					rPr: Element | null;
+			implementations: (Omit<ConcreteNumbering, 'overrides'> & {
+				overrides: (Omit<LevelOverride, 'definition'> & {
+					definition: LevelFromNode | null;
 				})[];
 			})[];
+			abstracts: (Omit<AbstractNumbering, 'levels'> & {
+				levels: LevelFromNode[];
+			})[];
 		}>(
-			`map {
+			`let $level := function($lvl) {
+				map {
+					"start": $lvl/${QNS.w}start/@${QNS.w}val/number(),
+					"format": $lvl/${QNS.w}numFmt/@${QNS.w}val/string(),
+					"affix": $lvl/${QNS.w}lvlText/@${QNS.w}val/string(),
+					"alignment": $lvl/${QNS.w}lvlJc/@${QNS.w}val/string(),
+					"pPr": $lvl/${QNS.w}pPr,
+					"rPr": $lvl/${QNS.w}rPr
+				}
+			}
+			return map {
 				"abstracts": array { /*/${QNS.w}abstractNum/map {
 					"id": ./@${QNS.w}abstractNumId/number(),
 					"type": ./${QNS.w}multiLevelType/@${QNS.w}val/string(),
-					"levels": array {./${QNS.w}lvl/map {
-						"start": ./${QNS.w}start/@${QNS.w}val/number(),
-						"format": ./${QNS.w}numFmt/@${QNS.w}val/string(),
-						"affix": ./${QNS.w}lvlText/@${QNS.w}val/string(),
-						"alignment": ./${QNS.w}lvlJc/@${QNS.w}val/string(),
-						"pPr": ./${QNS.w}pPr,
-						"rPr": ./${QNS.w}rPr
-					}}
+					"levels": array {./${QNS.w}lvl/$level(.)}
 				}},
 				"implementations": array { /*/${QNS.w}num/map {
 					"id": ./@${QNS.w}numId/number(),
-					"abstract": ./${QNS.w}abstractNumId/@${QNS.w}val/number()
+					"abstract": ./${QNS.w}abstractNumId/@${QNS.w}val/number(),
+					"overrides": array {./${QNS.w}lvlOverride/map {
+						"level": ./@${QNS.w}ilvl/number(),
+						"start": ./${QNS.w}startOverride/@${QNS.w}val/number(),
+						"definition": ./${QNS.w}lvl/$level(.)
+					}}
 				}}
 			}`,
 			dom
@@ -232,15 +300,21 @@ export class NumberingXml extends XmlFile {
 		abstracts.forEach((abstract) =>
 			instance.addAbstract({
 				...abstract,
-				levels: abstract.levels.map(({ pPr, rPr, ...level }) => ({
-					...level,
-					paragraph: paragraphPropertiesFromNode(pPr),
-					text: textPropertiesFromNode(rPr),
-				})),
+				levels: abstract.levels.map(levelFromVariable),
 			})
 		);
 		implementations.forEach((concrete) =>
-			instance.implementations.set(concrete.id, concrete)
+			instance.implementations.set(concrete.id, {
+				...concrete,
+				overrides: concrete.overrides.map(
+					({ definition, ...override }) => ({
+						...override,
+						definition: definition
+							? levelFromVariable(definition)
+							: null,
+					})
+				),
+			})
 		);
 
 		return instance;
@@ -258,5 +332,32 @@ export class NumberingXml extends XmlFile {
 	}
 	public getAbstracts(): AbstractNumbering[] {
 		return this.abstracts.array();
+	}
+
+	/**
+	 * The level as a paragraph with this concrete numbering and level gets it: the abstract level,
+	 * or the level of an override when there is one, with the start of a start override applied on
+	 * top. Returns null when the numbering or the level does not exist.
+	 */
+	public getEffectiveLevel(
+		numId: number,
+		level: number
+	): NumberingLevel | null {
+		const concrete = this.implementations.get(numId);
+		if (!concrete) {
+			return null;
+		}
+		const override = concrete.overrides?.find(
+			(candidate) => candidate.level === level
+		);
+		const base =
+			override?.definition ??
+			this.abstracts.get(concrete.abstract)?.levels[level];
+		if (!base) {
+			return null;
+		}
+		return override?.start != null
+			? { ...base, start: override.start }
+			: base;
 	}
 }
