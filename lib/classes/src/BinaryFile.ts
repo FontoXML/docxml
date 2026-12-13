@@ -6,8 +6,8 @@ import type { Archive } from './Archive.ts';
 type BinaryFileReader = () => Promise<Uint8Array>;
 
 /**
- * A utility class that represents a binary file inside the DOCX archive -- currently used for
- * images.
+ * A utility class that represents a binary file inside the DOCX archive: an image, or a part of a
+ * relationship type docxml doesn't handle, kept as opaque bytes.
  */
 export class BinaryFile {
 	public readonly location: string;
