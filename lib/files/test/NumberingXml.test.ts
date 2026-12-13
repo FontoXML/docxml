@@ -72,4 +72,59 @@ describe('Numbering', () => {
 		const xml2 = serialize(await num.$$$toNode());
 		expect(xml1).toBe(xml2);
 	});
+
+	describe('level suffix', () => {
+		const NUMBERING =
+			`<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+			<w:abstractNum w:abstractNumId="0">
+				<w:multiLevelType w:val="multilevel"/>
+				<w:lvl w:ilvl="0">
+					<w:start w:val="1"/>
+					<w:numFmt w:val="decimal"/>
+					<w:suff w:val="space"/>
+					<w:lvlText w:val="%1."/>
+					<w:lvlJc w:val="left"/>
+				</w:lvl>
+				<w:lvl w:ilvl="1">
+					<w:start w:val="1"/>
+					<w:numFmt w:val="decimal"/>
+					<w:suff w:val="nothing"/>
+					<w:lvlText w:val="%1.%2"/>
+					<w:lvlJc w:val="left"/>
+				</w:lvl>
+				<w:lvl w:ilvl="2">
+					<w:start w:val="1"/>
+					<w:numFmt w:val="decimal"/>
+					<w:suff w:val="tab"/>
+					<w:lvlText w:val="%1.%2.%3"/>
+					<w:lvlJc w:val="left"/>
+				</w:lvl>
+				<w:lvl w:ilvl="3">
+					<w:start w:val="1"/>
+					<w:numFmt w:val="decimal"/>
+					<w:lvlText w:val="%1.%2.%3.%4"/>
+					<w:lvlJc w:val="left"/>
+				</w:lvl>
+			</w:abstractNum>
+			<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+		</w:numbering>`.replace(/\t|\n/g, '');
+
+		it('reads the suffix of each level, and null when absent', () => {
+			const [abstract] = NumberingXml.fromNode(
+				parse(NUMBERING),
+				''
+			).getAbstracts();
+			expect(abstract.levels.map((level) => level.suffix)).toEqual([
+				'space',
+				'nothing',
+				'tab',
+				null,
+			]);
+		});
+
+		it('writes the suffix back so the numbering round-trips', async () => {
+			const numbering = NumberingXml.fromNode(parse(NUMBERING), '');
+			expect(serialize(await numbering.$$$toNode())).toBe(NUMBERING);
+		});
+	});
 });
