@@ -190,11 +190,17 @@ export class Paragraph extends Component<ParagraphProps, ParagraphChild> {
 			style?: string;
 		}>(
 			`
-				map {
+				let $paragraph := .
+
+				return map {
 					"id": @${QNS.w14}paraId/string(),
 					"ppr": ./${QNS.w}pPr,
 					"style": ./${QNS.w}pPr/${QNS.w}pStyle/@${QNS.w}val/string(),
-					"children": array{ ./(
+					"children": array{
+						(: Smart tags are transparent: their children count as children of the paragraph. :)
+						($paragraph, $paragraph//${QNS.w}smartTag[
+							ancestor::*[not(self::${QNS.w}smartTag)][1] is $paragraph
+						])/(
 						${QNS.w}r |
 						${QNS.w}hyperlink |
 						${QNS.w}fldSimple |

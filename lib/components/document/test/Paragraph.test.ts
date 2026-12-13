@@ -8,6 +8,7 @@ import { NamespaceUri } from '../../../utilities/src/namespaces.ts';
 import { normalizeXml } from '../../../utilities/src/tests.ts';
 import { Paragraph } from '../src/Paragraph.ts';
 import { StructuredDocument } from '../src/StructuredDocument.ts';
+import { Text } from '../src/Text.ts';
 
 const emptyContext: ComponentContext = {
 	archive: new Archive(),
@@ -140,5 +141,38 @@ describe('Paragraph with a structured document tag', () => {
 				`)
 			)
 		);
+	});
+});
+
+describe('Paragraph with a smart tag', () => {
+	const paragraph = Paragraph.fromNode(
+		create(`
+			<w:p xmlns:w="${NamespaceUri.w}">
+				<w:r><w:t>Before </w:t></w:r>
+				<w:smartTag w:uri="urn:schemas-microsoft-com:office:smarttags" w:element="place">
+					<w:r><w:t>Amsterdam</w:t></w:r>
+					<w:smartTag w:uri="urn:schemas-microsoft-com:office:smarttags" w:element="City">
+						<w:r><w:t> nested</w:t></w:r>
+					</w:smartTag>
+				</w:smartTag>
+				<w:r><w:t> after</w:t></w:r>
+			</w:p>
+		`),
+		emptyContext
+	);
+
+	it('parses the runs inside the w:smartTag, in document order', () => {
+		expect(paragraph.children).toHaveLength(4);
+		expect(
+			paragraph.children.every((child) => child instanceof Text)
+		).toBe(true);
+	});
+
+	it('keeps the text of the runs inside the w:smartTag', async () => {
+		const xml = serialize(await paragraph.toNode([]));
+		const texts = [...xml.matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map(
+			(match) => match[1]
+		);
+		expect(texts).toEqual(['Before ', 'Amsterdam', ' nested', ' after']);
 	});
 });
