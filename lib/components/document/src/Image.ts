@@ -498,12 +498,12 @@ export class Image extends Component<ImageProps, ImageChild> {
 
 		const alt = evaluateXPathToString(
 			`./${QNS.wp}docPr/@descr/string()`,
-			inlineNode
+			inlineOrAnchorNode
 		);
 
 		const hyperlinkRelationshipId = evaluateXPathToString(
 			`./${QNS.wp}docPr/${QNS.a}hlinkClick/@${QNS.r}id/string()`,
-			inlineNode
+			inlineOrAnchorNode
 		);
 
 		const width = emu(

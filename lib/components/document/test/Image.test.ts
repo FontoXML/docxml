@@ -4,7 +4,7 @@ import { describe, it } from 'std/testing/bdd';
 import { Archive } from '../../../classes/src/Archive.ts';
 import { Bookmarks } from '../../../classes/src/Bookmarks.ts';
 import type { ComponentContext } from '../../../classes/src/Component.ts';
-import { RelationshipType } from '../../../enums.ts';
+import { FileMime, RelationshipType } from '../../../enums.ts';
 import { RelationshipsXml } from '../../../files/src/RelationshipsXml.ts';
 import { create } from '../../../utilities/src/dom.ts';
 import { cm, pt } from '../../../utilities/src/length.ts';
@@ -15,7 +15,6 @@ import {
 	evaluateXPathToString,
 } from '../../../utilities/src/xquery.ts';
 import { Image } from '../src/Image.ts';
-import { FileMime, RelationshipType } from '../../../enums.ts';
 import { Text } from '../src/Text.ts';
 
 function createContext(): ComponentContext {
