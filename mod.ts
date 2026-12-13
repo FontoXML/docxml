@@ -59,6 +59,11 @@ export {
 	type CellProps,
 } from './lib/components/document/src/Cell.ts';
 export {
+	Equation,
+	type EquationChild,
+	type EquationProps,
+} from './lib/components/document/src/Equation.ts';
+export {
 	Field,
 	type FieldChild,
 	type FieldProps,
