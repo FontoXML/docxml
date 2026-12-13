@@ -65,6 +65,13 @@ export {
 	type DrawingObjectProps,
 } from './lib/components/document/src/DrawingObject.ts';
 export {
+	EmbeddedObject,
+	type EmbeddedObjectChild,
+	type EmbeddedObjectKind,
+	type EmbeddedObjectPart,
+	type EmbeddedObjectProps,
+} from './lib/components/document/src/EmbeddedObject.ts';
+export {
 	Field,
 	type FieldChild,
 	type FieldProps,
