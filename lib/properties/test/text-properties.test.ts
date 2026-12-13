@@ -1,5 +1,7 @@
-import { describe } from 'std/testing/bdd';
+import { expect } from 'std/expect';
+import { describe, it } from 'std/testing/bdd';
 
+import { create } from '../../utilities/src/dom.ts';
 import { hpt, twip } from '../../utilities/src/length.ts';
 import { ALL_NAMESPACE_DECLARATIONS } from '../../utilities/src/namespaces.ts';
 import { createXmlRoundRobinTest } from '../../utilities/src/tests.ts';
@@ -110,6 +112,58 @@ describe('Text formatting', () => {
 			},
 		}
 	);
+});
+
+describe('Hidden text', () => {
+	test(
+		`<w:rPr ${ALL_NAMESPACE_DECLARATIONS}>
+			<w:b />
+			<w:vanish />
+		</w:rPr>`,
+		{
+			isBold: { simple: true, complex: false },
+			isHidden: true,
+		}
+	);
+
+	test(
+		`<w:rPr ${ALL_NAMESPACE_DECLARATIONS}>
+			<w:vanish />
+		</w:rPr>`,
+		{
+			isHidden: true,
+		}
+	);
+
+	test(
+		`<w:rPr ${ALL_NAMESPACE_DECLARATIONS}>
+			<w:b />
+			<w:rPrChange w:author="Angel" w:date="${date.toISOString()}" w:id="99" >
+				<w:rPr>
+					<w:vanish />
+				</w:rPr>
+			</w:rPrChange>
+		</w:rPr>`,
+		{
+			isBold: { simple: true, complex: false },
+			change: {
+				author: 'Angel',
+				date: date,
+				id: 99,
+				isHidden: true,
+			},
+		}
+	);
+
+	it('reads w:vanish with an explicit false value as not hidden', () => {
+		expect(
+			textPropertiesFromNode(
+				create(
+					`<w:rPr ${ALL_NAMESPACE_DECLARATIONS}><w:vanish w:val="false" /></w:rPr>`
+				)
+			).isHidden
+		).toBeFalsy();
+	});
 });
 
 describe('Complex character formatting', () => {
