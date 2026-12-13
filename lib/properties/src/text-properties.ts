@@ -128,6 +128,11 @@ export type TextProperties = {
 	 */
 	isStrike?: boolean | null;
 	/**
+	 * Hide this text (`w:vanish`), or not. Hidden text is still part of the document, but a word
+	 * processor does not display it unless the reader asks for hidden text to be shown.
+	 */
+	isHidden?: boolean | null;
+	/**
 	 * The space between letters.
 	 */
 	spacing?: Length | null;
@@ -245,6 +250,7 @@ export function textPropertiesFromNode(node?: Node | null): TextProperties {
 			},
 			"minimumKerningFontSize": docxml:length(${QNS.w}kern/@${QNS.w}val, "hpt"),
 			"isStrike": docxml:ct-on-off(./${QNS.w}strike),
+			"isHidden": docxml:ct-on-off(./${QNS.w}vanish),
 			"spacing": docxml:length(${QNS.w}spacing/@${QNS.w}val, 'twip'),
 			"font": ./${QNS.w}rFonts/map {
 				"cs": @${QNS.w}cs/string(),
@@ -356,6 +362,7 @@ export async function textPropertiesToNode(
 		!data.isCaps &&
 		!data.fontSize &&
 		!data.isStrike &&
+		!data.isHidden &&
 		!data.shading &&
 		!data.font &&
 		!data.moveTo &&
@@ -402,6 +409,7 @@ export async function textPropertiesToNode(
 				attribute ${QNS.w}val { $minimumKerningFontSize }
 			} else (),
 			if ($isStrike) then element ${QNS.w}strike {} else (),
+			if ($isHidden) then element ${QNS.w}vanish {} else (),
 			if ($spacing) then element ${QNS.w}spacing {
 				attribute ${QNS.w}val { $spacing }
 			} else (),
@@ -456,6 +464,7 @@ export async function textPropertiesToNode(
 				? data.minimumKerningFontSize.hpt
 				: null,
 			isStrike: data.isStrike || false,
+			isHidden: data.isHidden || false,
 			spacing: data.spacing ? data.spacing.twip : null,
 			font:
 				typeof data.font === 'string'
