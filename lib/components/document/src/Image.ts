@@ -79,6 +79,17 @@ export type ImageBorder = {
 };
 
 /**
+ * Where the bytes of an image read from an existing DOCX file are, as seen from the picture's
+ * `a:blip`:
+ *
+ * - `embedded`: inside the package, so `data` is set.
+ * - `external`: in a file outside the package, referenced by `r:embed` or `r:link` to an external
+ *   relationship. `externalUrl` holds its target.
+ * - `missing`: the relationship it refers to does not exist, or it refers to none.
+ */
+export type ImageSource = 'embedded' | 'external' | 'missing';
+
+/**
  * A type describing the props accepted by {@link Image}.
  */
 export type ImageProps = {
@@ -89,6 +100,15 @@ export type ImageProps = {
 	 * but cannot be written back to a DOCX file.
 	 */
 	data?: Promise<Uint8Array>;
+	/**
+	 * Where the bytes of this image are. Only set for an image read from an existing DOCX file.
+	 */
+	source?: ImageSource;
+	/**
+	 * The target of the external relationship of an image with source `external`: a URL or a file
+	 * path, exactly as it is in the relationship.
+	 */
+	externalUrl?: string;
 	mime?: FileMime;
 	dataExtensions?: DataExtensions;
 	title?: null | string;
@@ -500,7 +520,7 @@ export class Image extends Component<ImageProps, ImageChild> {
 				'Failed to load image. No blip found inside a blipFill.'
 			);
 		}
-		const { main, svg } = extractDataFromBlipNode(
+		const { main, svg, source, externalUrl } = extractDataFromBlipNode(
 			archive,
 			relationships,
 			blipNode
@@ -513,6 +533,8 @@ export class Image extends Component<ImageProps, ImageChild> {
 
 		const image = new Image({
 			data: main?.data,
+			source,
+			externalUrl,
 			dataExtensions,
 			title,
 			alt,
@@ -580,6 +602,8 @@ type ExtractedBlipNodeData = {
 		data: Promise<string>;
 		location: string;
 	};
+	source: ImageSource;
+	externalUrl?: string;
 };
 
 function extractDataFromBlipNode(
@@ -593,7 +617,21 @@ function extractDataFromBlipNode(
 	);
 	const embedMeta = relationships.meta.find(({ id }) => id === blipEmbedRel);
 	if (!embedMeta || embedMeta.isExternal) {
-		return { main: null };
+		const linkRel = evaluateXPathToString(
+			`@${QNS.r}link/string()`,
+			blipNode
+		);
+		const linkMeta = relationships.meta.find(({ id }) => id === linkRel);
+		const externalMeta = [embedMeta, linkMeta].find(
+			(meta) => meta?.isExternal
+		);
+		return externalMeta
+			? {
+					main: null,
+					source: 'external',
+					externalUrl: externalMeta.target,
+				}
+			: { main: null, source: 'missing' };
 	}
 	const location = embedMeta.target;
 	const data = archive.readBinary(location);
@@ -604,6 +642,7 @@ function extractDataFromBlipNode(
 			location,
 			relationshipId: blipEmbedRel,
 		},
+		source: 'embedded',
 	};
 
 	const blipextLst = evaluateXPathToNodes(`./extLst/*`, blipNode);
