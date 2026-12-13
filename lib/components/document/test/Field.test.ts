@@ -2,9 +2,12 @@ import { expect } from 'std/expect';
 import { describe, it } from 'std/testing/bdd';
 
 import { Archive } from '../../../classes/src/Archive.ts';
+import { Bookmarks } from '../../../classes/src/Bookmarks.ts';
 import type { ComponentContext } from '../../../classes/src/Component.ts';
 import { create } from '../../../utilities/src/dom.ts';
 import { NamespaceUri } from '../../../utilities/src/namespaces.ts';
+import { BookmarkRangeEnd } from '../src/BookmarkRangeEnd.ts';
+import { BookmarkRangeStart } from '../src/BookmarkRangeStart.ts';
 import { Field } from '../src/Field.ts';
 import { Paragraph } from '../src/Paragraph.ts';
 import { Text } from '../src/Text.ts';
@@ -61,6 +64,33 @@ describe('Field', () => {
 			expect(Field.fromNode(node, emptyContext).props.instruction).toBe(
 				' PAGE \\* MERGEFORMAT '
 			);
+		});
+	});
+
+	describe('with bookmarks', () => {
+		const field = Field.fromNode(
+			create(`
+				<w:fldSimple xmlns:w="${NamespaceUri.w}" w:instr=" PAGE ">
+					<w:bookmarkStart w:id="4" w:name="inside_field"/>
+					<w:r><w:t>1</w:t></w:r>
+					<w:bookmarkEnd w:id="4"/>
+				</w:fldSimple>
+			`),
+			{ ...emptyContext, bookmarks: new Bookmarks() }
+		);
+
+		it('keeps the bookmark start and end next to the result runs', () => {
+			expect(field.children).toHaveLength(3);
+			expect(field.children[0]).toBeInstanceOf(BookmarkRangeStart);
+			expect(field.children[1]).toBeInstanceOf(Text);
+			expect(field.children[2]).toBeInstanceOf(BookmarkRangeEnd);
+		});
+
+		it('reads the bookmark id and name', () => {
+			expect((field.children[0] as BookmarkRangeStart).props.name).toBe(
+				'inside_field'
+			);
+			expect((field.children[2] as BookmarkRangeEnd).props.id).toBe(4);
 		});
 	});
 });
