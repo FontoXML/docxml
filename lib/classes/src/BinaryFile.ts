@@ -1,6 +1,9 @@
 import type { ContentTypesXml } from '../../../mod.ts';
 import type { FileMime } from '../../enums.ts';
-import type { File } from '../../files/src/RelationshipsXml.ts';
+import type {
+	File,
+	RelationshipsXml,
+} from '../../files/src/RelationshipsXml.ts';
 import type { Archive } from './Archive.ts';
 
 type BinaryFileReader = () => Promise<Uint8Array>;
@@ -14,6 +17,12 @@ export class BinaryFile {
 	public mime: FileMime;
 
 	readonly #reader: BinaryFileReader;
+
+	/**
+	 * The relationships of this part itself (its own `_rels` file), if it has any. They are kept so
+	 * the parts they point at survive a round trip, but not interpreted.
+	 */
+	public relationships: RelationshipsXml | null = null;
 
 	protected constructor(
 		location: string,
@@ -32,7 +41,7 @@ export class BinaryFile {
 	 * By default only returns the instance itself but no other related instances.
 	 */
 	public getRelated(): File[] {
-		return [this];
+		return [this, ...(this.relationships?.getRelated() ?? [])];
 	}
 
 	public get contentType(): Promise<FileMime> {
