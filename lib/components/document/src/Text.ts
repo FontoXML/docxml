@@ -1,6 +1,7 @@
 // Import without assignment ensures Deno does not tree-shake this component. To avoid circular
 // definitions, components register themselves in a side-effect of their module.
 import './Break.ts';
+import './DrawingObject.ts';
 import './FieldRangeEnd.ts';
 import './FieldRangeInstruction.ts';
 import './FieldRangeSeparator.ts';
@@ -28,6 +29,7 @@ import { create } from '../../../utilities/src/dom.ts';
 import { QNS } from '../../../utilities/src/namespaces.ts';
 import { evaluateXPathToMap } from '../../../utilities/src/xquery.ts';
 import type { Break } from './Break.ts';
+import type { DrawingObject } from './DrawingObject.ts';
 import type { FieldRangeEnd } from './FieldRangeEnd.ts';
 import type { FieldRangeInstruction } from './FieldRangeInstruction.ts';
 import type { FieldRangeSeparator } from './FieldRangeSeparator.ts';
@@ -46,6 +48,7 @@ import type { Tab } from './Tab.ts';
 export type TextChild =
 	| string
 	| Break
+	| DrawingObject
 	| FieldRangeEnd
 	| FieldRangeInstruction
 	| FieldRangeSeparator
@@ -78,6 +81,7 @@ export class Text extends Component<TextProps, TextChild> {
 
 	public static override readonly children: string[] = [
 		'Break',
+		'DrawingObject',
 		'FieldRangeEnd',
 		'FieldRangeInstruction',
 		'FieldRangeSeparator',

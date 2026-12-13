@@ -1,6 +1,7 @@
 // Import without assignment ensures Deno does not tree-shake this component. To avoid circular
 // definitions, components register themselves in a side-effect of their module.
 import '../../document/src/Break.ts';
+import '../../document/src/DrawingObject.ts';
 import '../../document/src/FieldRangeEnd.ts';
 import '../../document/src/FieldRangeInstruction.ts';
 import '../../document/src/FieldRangeSeparator.ts';
@@ -51,6 +52,7 @@ export class DeletedText extends Component<DeletedTextProps, DeletedTextChild> {
 
 	public static override readonly children: string[] = [
 		'Break',
+		'DrawingObject',
 		'FieldRangeEnd',
 		'FieldRangeInstruction',
 		'FieldRangeSeparator',

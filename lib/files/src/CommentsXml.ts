@@ -157,6 +157,7 @@ export class CommentsXml extends XmlFileWithContentTypes {
 					Paragraph.fromNode(node, {
 						archive,
 						relationships,
+						contentTypes,
 					})
 				)
 			)

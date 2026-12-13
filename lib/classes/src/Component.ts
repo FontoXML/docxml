@@ -1,3 +1,4 @@
+import type { ContentTypesXml } from '../../files/src/ContentTypesXml.ts';
 import type { DocumentXml } from '../../files/src/DocumentXml.ts';
 import type { FooterXml, HeaderXml } from '../../files/src/HeaderFooterXml.ts';
 import type { RelationshipsXml } from '../../files/src/RelationshipsXml.ts';
@@ -54,6 +55,9 @@ export type ComponentContext = {
 
 	/** Relationships that the nodes in this context can reference. */
 	relationships: RelationshipsXml | null;
+
+	/** The content types of the parts in the package, when the context comes from a package. */
+	contentTypes?: ContentTypesXml;
 
 	/** The bookmarks. */
 	bookmarks?: Bookmarks;

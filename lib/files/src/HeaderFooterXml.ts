@@ -147,6 +147,7 @@ export class HeaderXml extends HeaderFooterAbstractionXml<
 				{
 					archive,
 					relationships: inst.relationships,
+					contentTypes,
 				}
 			)
 		);
@@ -201,6 +202,7 @@ export class FooterXml extends HeaderFooterAbstractionXml<HeaderFooterChild> {
 				{
 					archive,
 					relationships: inst.relationships,
+					contentTypes,
 				}
 			)
 		);
