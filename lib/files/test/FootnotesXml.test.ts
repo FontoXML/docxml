@@ -1,6 +1,8 @@
 import { expect } from 'std/expect';
 import { beforeAll, describe, it } from 'std/testing/bdd';
+import { Archive } from '../../classes/src/Archive.ts';
 import { Cell } from '../../components/document/src/Cell.ts';
+import { Hyperlink } from '../../components/document/src/Hyperlink.ts';
 import { Image } from '../../components/document/src/Image.ts';
 import { Paragraph } from '../../components/document/src/Paragraph.ts';
 import { Row } from '../../components/document/src/Row.ts';
@@ -299,5 +301,172 @@ describe('Footnotes', () => {
 		expect(footnotes.relationships.meta[0].target).toBe(
 			image.meta.location
 		);
+	});
+});
+
+const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R_NS =
+	'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+function footnotesArchive(footnotes: string, rels?: string): Archive {
+	const archive = new Archive().addTextFile(
+		'word/footnotes.xml',
+		`<w:footnotes xmlns:w="${W_NS}" xmlns:r="${R_NS}">
+			<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>
+			<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>
+			${footnotes}
+		</w:footnotes>`
+	);
+	return rels
+		? archive.addTextFile(
+				'word/_rels/footnotes.xml.rels',
+				`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`
+			)
+		: archive;
+}
+
+function loadFootnotes(archive: Archive): Promise<FootnotesXml> {
+	return FootnotesXml.fromArchive(
+		archive,
+		new ContentTypesXml('[Content_Types].xml'),
+		'word/footnotes.xml'
+	);
+}
+
+function textOf(component: Paragraph | Table): string[] {
+	return component.children.flatMap((child) =>
+		child instanceof Text
+			? child.children.filter((c) => typeof c === 'string')
+			: []
+	);
+}
+
+describe('Footnotes read from a DOCX archive', () => {
+	it('loads each note under the id the document references it by, without a footnotes.xml.rels', async () => {
+		const footnotes = await loadFootnotes(
+			footnotesArchive(`
+				<w:footnote w:id="1"><w:p>
+					<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>
+					<w:r><w:t xml:space="preserve"> First note</w:t></w:r>
+				</w:p></w:footnote>
+				<w:footnote w:id="7">
+					<w:p><w:r><w:t>Second note, first paragraph</w:t></w:r></w:p>
+					<w:p><w:r><w:t>Second note, second paragraph</w:t></w:r></w:p>
+				</w:footnote>
+			`)
+		);
+
+		expect(footnotes.isEmpty()).toBe(false);
+
+		const first = footnotes.get(1);
+		expect(first?.style).toBe('FootnoteReference');
+		expect(first?.content.map(textOf)).toEqual([[' First note']]);
+
+		expect(footnotes.get(7)?.content.map(textOf)).toEqual([
+			['Second note, first paragraph'],
+			['Second note, second paragraph'],
+		]);
+	});
+
+	it('leaves out the separator notes', async () => {
+		const footnotes = await loadFootnotes(
+			footnotesArchive(
+				`<w:footnote w:id="1"><w:p><w:r><w:t>Note</w:t></w:r></w:p></w:footnote>`
+			)
+		);
+
+		expect(footnotes.get(-1)).toBeUndefined();
+		expect(footnotes.get(0)).toBeUndefined();
+	});
+
+	it('keeps a table in a note as a table', async () => {
+		const footnotes = await loadFootnotes(
+			footnotesArchive(`
+				<w:footnote w:id="1">
+					<w:p><w:r><w:t>Before</w:t></w:r></w:p>
+					<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+				</w:footnote>
+			`)
+		);
+
+		const content = footnotes.get(1)?.content ?? [];
+		expect(content.map((child) => child.constructor.name)).toEqual([
+			'Paragraph',
+			'Table',
+		]);
+	});
+
+	it('resolves relationships in a note through footnotes.xml.rels', async () => {
+		const footnotes = await loadFootnotes(
+			footnotesArchive(
+				`<w:footnote w:id="1"><w:p>
+					<w:hyperlink r:id="rId1"><w:r><w:t>Link</w:t></w:r></w:hyperlink>
+				</w:p></w:footnote>`,
+				`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/" TargetMode="External"/>`
+			)
+		);
+
+		const [paragraph] = footnotes.get(1)?.content ?? [];
+		const [hyperlink] = paragraph?.children ?? [];
+		expect(hyperlink).toBeInstanceOf(Hyperlink);
+		expect((hyperlink as Hyperlink).props.url).toBe('https://example.com/');
+	});
+
+	it('writes a loaded note back as it was read', async () => {
+		const footnotes = await loadFootnotes(
+			footnotesArchive(`
+				<w:footnote w:id="1"><w:p>
+					<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>
+					<w:r><w:t xml:space="preserve"> Numbered note</w:t></w:r>
+				</w:p></w:footnote>
+				<w:footnote w:id="2"><w:p>
+					<w:r><w:t>*</w:t></w:r>
+					<w:r><w:t xml:space="preserve"> Custom mark note</w:t></w:r>
+				</w:p></w:footnote>
+			`)
+		);
+
+		const first = serialize(await footnotes.$$$toNode());
+		const second = serialize(await footnotes.$$$toNode());
+		expect(second).toBe(first);
+
+		const written = await loadFootnotes(
+			new Archive().addTextFile('word/footnotes.xml', first)
+		);
+		expect(written.get(1)?.style).toBe('FootnoteReference');
+		expect(written.get(1)?.content.map(textOf)).toEqual([
+			[' Numbered note'],
+		]);
+		expect(written.get(2)?.content.map(textOf)).toEqual([
+			['*', ' Custom mark note'],
+		]);
+		expect(written.get(2)?.style).toBeUndefined();
+	});
+
+	it('writes the same runs for a note each time it is loaded and saved again', async () => {
+		let xml = serialize(
+			await (
+				await loadFootnotes(
+					footnotesArchive(`
+						<w:footnote w:id="1"><w:p>
+							<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>
+							<w:r><w:t xml:space="preserve"> Numbered note</w:t></w:r>
+						</w:p></w:footnote>
+					`)
+				)
+			).$$$toNode()
+		);
+		const firstSave = xml;
+		expect(firstSave).toContain(
+			'<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> Numbered note</w:t></w:r></w:p>'
+		);
+
+		for (let round = 0; round < 3; round++) {
+			const reloaded = await loadFootnotes(
+				new Archive().addTextFile('word/footnotes.xml', xml)
+			);
+			xml = serialize(await reloaded.$$$toNode());
+			expect(xml).toBe(firstSave);
+		}
 	});
 });

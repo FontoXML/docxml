@@ -30,7 +30,7 @@ export class FootnoteAnchor extends Component<FootnoteAnchorProps> {
             }
         `,
 			{
-				style: this.props.style,
+				style: this.props.style ?? null,
 			}
 		);
 	}
