@@ -13,12 +13,16 @@ import { Paragraph } from '../../components/document/src/Paragraph.ts';
 import { Table } from '../../components/document/src/Table.ts';
 import { Text } from '../../components/document/src/Text.ts';
 import { FileMime } from '../../enums.ts';
+import { createChildComponentsFromNodes } from '../../utilities/src/components.ts';
 import { create } from '../../utilities/src/dom.ts';
 import {
 	ALL_NAMESPACE_DECLARATIONS,
 	QNS,
 } from '../../utilities/src/namespaces.ts';
-import { evaluateXPathToArray } from '../../utilities/src/xquery.ts';
+import {
+	evaluateXPathToArray,
+	evaluateXPathToFirstNode,
+} from '../../utilities/src/xquery.ts';
 import type { ContentTypesXml } from './ContentTypesXml.ts';
 import { type File, RelationshipsXml } from './RelationshipsXml.ts';
 
@@ -43,6 +47,11 @@ export class FootnotesXml extends XmlFileWithContentTypes {
 	public static override contentType = FileMime.footnotes;
 
 	#footnotes = new NumberMap<Footnote>(1);
+
+	/**
+	 * For each note read from a DOCX file, whether it had its own number (`w:footnoteRef`).
+	 */
+	#loadedNoteHasNumber = new Map<number, boolean>();
 
 	public readonly relationships: RelationshipsXml;
 
@@ -138,6 +147,19 @@ export class FootnotesXml extends XmlFileWithContentTypes {
 							footnote.content.map(
 								async (n) => await n.toNode([])
 							)
+						),
+					};
+				}
+
+				const loadedHasNumber = this.#loadedNoteHasNumber.get(
+					footnote.id
+				);
+				if (loadedHasNumber !== undefined) {
+					return {
+						...footnote,
+						content: await loadedContentToNodes(
+							footnote,
+							loadedHasNumber
 						),
 					};
 				}
@@ -250,43 +272,53 @@ export class FootnotesXml extends XmlFileWithContentTypes {
 	}
 
 	/**
-	 * Instantiate this class by looking at the DOCX XML for it.
+	 * Get the footnote with the given identifier, as it is referenced from the document.
+	 */
+	public get(id: number): Footnote | undefined {
+		return this.#footnotes.get(id);
+	}
+
+	/**
+	 * Instantiate this class by looking at the DOCX XML for it. The separator footnotes are left
+	 * out; they are generated again when serializing.
 	 */
 	public static override async fromArchive(
 		archive: Archive,
 		contentTypes: ContentTypesXml,
 		location: string
 	): Promise<FootnotesXml> {
-		const relsLocation = `${dirname(location)}/_rels/${basename(location)}`;
-		const inst = new this(location);
-		if (archive.hasFile(relsLocation)) {
-			const relsDom = await archive.readXml(location);
-			const relationships = await RelationshipsXml.fromArchive(
-				archive,
-				contentTypes,
-				relsLocation
-			);
-			if (relationships && relationships != null) {
-				evaluateXPathToArray(
-					`array {
-						//${QNS.w}footnote/map { 
-							"id" : @${QNS.w}id/number(),
-							"content": array { ./* }, 
-							"type": @${QNS.w}type/string(),
-							"style": ./${QNS.w}p/${QNS.w}pPr/${QNS.w}pStyle/@${QNS.w}val/string()
-						}
-					}`,
-					relsDom
-				).forEach((footnote) => {
-					inst.add(
-						footnote.content.map((f: Node) =>
-							Paragraph.fromNode(f, { archive, relationships })
-						),
-						footnote.style
-					);
-				});
-			}
-		}
+		const relsLocation = `${dirname(location)}/_rels/${basename(location)}.rels`;
+		const relationships = archive.hasFile(relsLocation)
+			? await RelationshipsXml.fromArchive(
+					archive,
+					contentTypes,
+					relsLocation
+				)
+			: undefined;
+		const inst = new this(location, relationships);
+		evaluateXPathToArray(
+			`array {
+				/*/${QNS.w}footnote[not(@${QNS.w}type = ("separator", "continuationSeparator", "continuationNotice"))]/map {
+					"id": @${QNS.w}id/number(),
+					"content": array { ./(${QNS.w}p | ${QNS.w}tbl) },
+					"hasNumber": exists(.//${QNS.w}footnoteRef),
+					"style": (.//${QNS.w}r[${QNS.w}footnoteRef]/${QNS.w}rPr/${QNS.w}rStyle/@${QNS.w}val/string())[1]
+				}
+			}`,
+			await archive.readXml(location)
+		).forEach(({ id, content, hasNumber, style }) => {
+			inst.#loadedNoteHasNumber.set(id, hasNumber);
+			inst.#footnotes.set(id, {
+				id,
+				type: 'normal',
+				style: style || undefined,
+				content: createChildComponentsFromNodes<FootnoteChild>(
+					['Paragraph', 'Table'],
+					content,
+					{ archive, relationships: inst.relationships }
+				),
+			});
+		});
 		return inst;
 	}
 
@@ -295,7 +327,42 @@ export class FootnotesXml extends XmlFileWithContentTypes {
 	 */
 	public $$$clearFootnotes(): void {
 		this.#footnotes.clear();
+		this.#loadedNoteHasNumber.clear();
 	}
+}
+
+/**
+ * Serializes the content of a note read from a DOCX file as it was read. {@link Text} drops the
+ * note's own number (`w:footnoteRef`) but keeps its run, so the number goes back into that empty
+ * run, or at the start of the first paragraph when there is none.
+ */
+async function loadedContentToNodes(
+	footnote: Footnote,
+	hasNumber: boolean
+): Promise<Node[]> {
+	const nodes = await Promise.all(
+		footnote.content.map((block) => block.toNode([]))
+	);
+	const [first] = nodes;
+	if (hasNumber && first && footnote.content[0] instanceof Paragraph) {
+		const anchor = new FootnoteAnchor({ style: footnote.style }).toNode();
+		const referenceRun = evaluateXPathToFirstNode(
+			`./${QNS.w}r[not(* except ${QNS.w}rPr)][(${QNS.w}rPr/${QNS.w}rStyle/@${QNS.w}val/string(), '')[1] = ($style, '')[1]]`,
+			first,
+			null,
+			{ style: footnote.style ?? null }
+		);
+		if (referenceRun) {
+			referenceRun.appendChild(anchor.lastChild as Node);
+		} else {
+			const properties = evaluateXPathToFirstNode(`./${QNS.w}pPr`, first);
+			first.insertBefore(
+				anchor,
+				properties ? properties.nextSibling : first.firstChild
+			);
+		}
+	}
+	return nodes;
 }
 
 /**
