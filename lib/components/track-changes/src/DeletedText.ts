@@ -2,6 +2,7 @@
 // definitions, components register themselves in a side-effect of their module.
 import '../../document/src/Break.ts';
 import '../../document/src/DrawingObject.ts';
+import '../../document/src/EmbeddedObject.ts';
 import '../../document/src/FieldRangeEnd.ts';
 import '../../document/src/FieldRangeInstruction.ts';
 import '../../document/src/FieldRangeSeparator.ts';
@@ -53,6 +54,7 @@ export class DeletedText extends Component<DeletedTextProps, DeletedTextChild> {
 	public static override readonly children: string[] = [
 		'Break',
 		'DrawingObject',
+		'EmbeddedObject',
 		'FieldRangeEnd',
 		'FieldRangeInstruction',
 		'FieldRangeSeparator',
@@ -128,6 +130,7 @@ export class DeletedText extends Component<DeletedTextProps, DeletedTextChild> {
 							${QNS.w}br,
 							${QNS.w}tab,
 							${QNS.w}drawing,
+							${QNS.w}object,
 							${QNS.w}delText/text(),
 							${QNS.w}fldChar,
 							${QNS.w}instrText
