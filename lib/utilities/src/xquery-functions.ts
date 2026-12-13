@@ -15,9 +15,14 @@ fontoxpath.registerCustomXPathFunction(
 fontoxpath.registerXQueryModule(`
 	module namespace docxml = "${DOCXML_NS_URI}";
 
+	(: A row's cells are its children, or the children of a content control in the row. :)
+	declare %public function docxml:row-cells($row) as element()* {
+		$row/(${QNS.w}tc | ${QNS.w}sdt/${QNS.w}sdtContent/${QNS.w}tc)
+	};
+
 	declare %public function docxml:cell-column($cell) as xs:double {
 		sum(
-			$cell/preceding-sibling::${QNS.w}tc/(
+			docxml:row-cells($cell/self::${QNS.w}tc/ancestor::${QNS.w}tr[1])[. << $cell]/(
 				if (./${QNS.w}tcPr/${QNS.w}gridSpan)
 					then number(./${QNS.w}tcPr/${QNS.w}gridSpan/@${QNS.w}val)
 					else 1
