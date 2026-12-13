@@ -14,10 +14,17 @@ import {
 	createRandomId,
 	createUniqueNumericIdentifier,
 } from '../../../utilities/src/identifiers.ts';
-import { type Length, emu } from '../../../utilities/src/length.ts';
+import {
+	type Length,
+	cm,
+	emu,
+	inch,
+	pt,
+} from '../../../utilities/src/length.ts';
 import { getMimeTypeForUint8Array } from '../../../utilities/src/mime-types.ts';
 import { NamespaceUri, QNS } from '../../../utilities/src/namespaces.ts';
 import {
+	evaluateXPathToBoolean,
 	evaluateXPathToFirstNode,
 	evaluateXPathToNodes,
 	evaluateXPathToNumber,
@@ -428,7 +435,14 @@ export class Image extends Component<ImageProps, ImageChild> {
 	 * Asserts whether or not a given XML node correlates with this component.
 	 */
 	static override matchesNode(node: Node): boolean {
-		return node.nodeName === 'w:drawing';
+		return (
+			node.nodeName === 'w:drawing' ||
+			(node.nodeName === 'w:pict' &&
+				evaluateXPathToBoolean(
+					`exists(./${QNS.v}shape/${QNS.v}imagedata/@${QNS.r}id)`,
+					node
+				))
+		);
 	}
 
 	/**
@@ -438,6 +452,10 @@ export class Image extends Component<ImageProps, ImageChild> {
 		node: Node,
 		{ archive, relationships }: ComponentContext
 	): Image {
+		if (node.nodeName === 'w:pict') {
+			return Image.fromVmlNode(node, { archive, relationships });
+		}
+
 		// Important nodes
 		const inlineNode = evaluateXPathToFirstNode(`./${QNS.wp}inline`, node);
 		const picNode = evaluateXPathToFirstNode(
@@ -507,9 +525,91 @@ export class Image extends Component<ImageProps, ImageChild> {
 		}
 		return image;
 	}
+
+	/**
+	 * Instantiate this component from a legacy VML picture (`w:pict`) in an existing DOCX file.
+	 */
+	private static fromVmlNode(
+		node: Node,
+		{
+			archive,
+			relationships,
+		}: Pick<ComponentContext, 'archive' | 'relationships'>
+	): Image {
+		if (relationships === null) {
+			throw new Error(
+				'Failed to load image. The image is referencing a relationship ID but RelationhipsXml is null in the context.'
+			);
+		}
+		const shapeNode = evaluateXPathToFirstNode(
+			`./${QNS.v}shape[${QNS.v}imagedata/@${QNS.r}id]`,
+			node
+		);
+		const imageDataNode = evaluateXPathToFirstNode(
+			`./${QNS.v}imagedata[@${QNS.r}id]`,
+			shapeNode
+		);
+
+		const { main, source, externalUrl } = readImageRelationship(
+			archive,
+			relationships,
+			evaluateXPathToString(`@${QNS.r}id/string()`, imageDataNode)
+		);
+		const style = parseVmlStyle(
+			evaluateXPathToString(`@style/string()`, shapeNode)
+		);
+		const title = evaluateXPathToString(
+			`@${QNS.o}title/string()`,
+			imageDataNode
+		);
+		const alt = evaluateXPathToString(`@alt/string()`, shapeNode);
+
+		const image = new Image({
+			data: main?.data,
+			source,
+			externalUrl,
+			title: title || null,
+			alt: alt || title || null,
+			width: style.width ?? emu(0),
+			height: style.height ?? emu(0),
+			relationshipId: main?.relationshipId,
+		});
+		if (main) {
+			image.#meta.location = main.location;
+		}
+		return image;
+	}
 }
 
 registerComponent(Image);
+
+const VML_LENGTH_UNITS: Record<string, (amount: number) => Length> = {
+	pt,
+	in: inch,
+	cm,
+	mm: (amount) => cm(amount / 10),
+	px: (amount) => pt(amount * 0.75),
+	pc: (amount) => pt(amount * 12),
+};
+
+/**
+ * Reads the width and height out of the CSS-like `style` attribute of a VML shape. Lengths
+ * without a known unit are left out.
+ */
+function parseVmlStyle(style: string): { width?: Length; height?: Length } {
+	const lengths: { width?: Length; height?: Length } = {};
+	for (const declaration of style.split(';')) {
+		const [property, value] = declaration.split(':').map((s) => s.trim());
+		if (property !== 'width' && property !== 'height') {
+			continue;
+		}
+		const match = /^(-?\d*\.?\d+)(pt|in|cm|mm|px|pc)$/.exec(value ?? '');
+		if (match) {
+			lengths[property] = VML_LENGTH_UNITS[match[2]](Number(match[1]));
+		}
+	}
+	return lengths;
+}
 
 function extractBorderFromPicNode(picNode: Node | null): ImageBorder | null {
 	if (picNode === null) {
@@ -555,22 +655,23 @@ type ExtractedBlipNodeData = {
 	externalUrl?: string;
 };
 
-function extractDataFromBlipNode(
+/**
+ * Resolves the relationships a picture points at to its bytes, or to the reason there are none:
+ * the relationship is missing from the package, or the picture is linked from outside it.
+ */
+function readImageRelationship(
 	archive: Archive,
 	relationships: RelationshipsXml,
-	blipNode: Node
+	embedRelationshipId: string,
+	linkRelationshipId?: string
 ): ExtractedBlipNodeData {
-	const blipEmbedRel = evaluateXPathToString(
-		`@${QNS.r}embed/string()`,
-		blipNode
+	const embedMeta = relationships.meta.find(
+		({ id }) => id === embedRelationshipId
 	);
-	const embedMeta = relationships.meta.find(({ id }) => id === blipEmbedRel);
 	if (!embedMeta || embedMeta.isExternal) {
-		const linkRel = evaluateXPathToString(
-			`@${QNS.r}link/string()`,
-			blipNode
+		const linkMeta = relationships.meta.find(
+			({ id }) => id === linkRelationshipId
 		);
-		const linkMeta = relationships.meta.find(({ id }) => id === linkRel);
 		const externalMeta = [embedMeta, linkMeta].find(
 			(meta) => meta?.isExternal
 		);
@@ -583,16 +684,35 @@ function extractDataFromBlipNode(
 			: { main: null, source: 'missing' };
 	}
 	const location = embedMeta.target;
-	const data = archive.readBinary(location);
-
-	const allLocationsAndData: ExtractedBlipNodeData = {
+	return {
 		main: {
-			data,
+			data: archive.readBinary(location),
 			location,
-			relationshipId: blipEmbedRel,
+			relationshipId: embedRelationshipId,
 		},
 		source: 'embedded',
 	};
+}
+
+function extractDataFromBlipNode(
+	archive: Archive,
+	relationships: RelationshipsXml,
+	blipNode: Node
+): ExtractedBlipNodeData {
+	const blipEmbedRel = evaluateXPathToString(
+		`@${QNS.r}embed/string()`,
+		blipNode
+	);
+	const linkRel = evaluateXPathToString(`@${QNS.r}link/string()`, blipNode);
+	const allLocationsAndData = readImageRelationship(
+		archive,
+		relationships,
+		blipEmbedRel,
+		linkRel
+	);
+	if (allLocationsAndData.source !== 'embedded') {
+		return allLocationsAndData;
+	}
 
 	const blipextLst = evaluateXPathToNodes(`./extLst/*`, blipNode);
 	blipextLst.forEach((node) => {

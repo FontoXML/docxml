@@ -15,6 +15,7 @@ import {
 	evaluateXPathToString,
 } from '../../../utilities/src/xquery.ts';
 import { Image } from '../src/Image.ts';
+import { Text } from '../src/Text.ts';
 
 function createContext(): ComponentContext {
 	return {
@@ -377,5 +378,147 @@ describe('Image without data', () => {
 		await expect(
 			image.ensureRelationship(context.relationships as RelationshipsXml)
 		).rejects.toThrow('no data');
+	});
+});
+
+describe('VML pictures', () => {
+	function createRun(shapeAttributes: string, imageDataAttributes: string) {
+		return create(`
+			<w:r xmlns:w="${NamespaceUri.w}" xmlns:v="${NamespaceUri.v}" xmlns:o="${NamespaceUri.o}" xmlns:r="${NamespaceUri.r}">
+				<w:t>host</w:t>
+				<w:pict>
+					<v:shape id="_x0000_i1025" type="#_x0000_t75" ${shapeAttributes}>
+						<v:imagedata ${imageDataAttributes} />
+					</v:shape>
+				</w:pict>
+			</w:r>`);
+	}
+
+	it('reads a w:pict picture in a run as an image next to the run text', async () => {
+		const text = Text.fromNode(
+			createRun(
+				'style="width:12pt;height:24pt"',
+				'r:id="rId1" o:title=""'
+			),
+			createContext()
+		);
+
+		expect(text.children.map((child) => child.constructor.name)).toEqual([
+			'String',
+			'Image',
+		]);
+		const image = text.children[1] as Image;
+		expect(await image.props.data).toEqual(new TextEncoder().encode('x'));
+		expect(image.props.width.pt).toBe(12);
+		expect(image.props.height.pt).toBe(24);
+		expect(image.meta.relationshipId).toBe('rId1');
+	});
+
+	it('reads the size in inches and centimeters, ignoring other style properties', () => {
+		const image = Image.fromNode(
+			create(`
+				<w:pict xmlns:w="${NamespaceUri.w}" xmlns:v="${NamespaceUri.v}" xmlns:r="${NamespaceUri.r}">
+					<v:shape style="position:absolute;width: 1in; height:2.54cm">
+						<v:imagedata r:id="rId1" />
+					</v:shape>
+				</w:pict>`),
+			createContext()
+		);
+
+		expect(image.props.width.pt).toBeCloseTo(72);
+		expect(image.props.height.pt).toBeCloseTo(72);
+	});
+
+	it('takes the alt text from the shape and the title from the image data', () => {
+		const [image] = Text.fromNode(
+			createRun(
+				'alt="Alternative" style="width:12pt;height:12pt"',
+				'r:id="rId1" o:title="Title"'
+			),
+			createContext()
+		).children.filter((child): child is Image => child instanceof Image);
+
+		expect(image.props.alt).toBe('Alternative');
+		expect(image.props.title).toBe('Title');
+	});
+
+	it('falls back to the title as alt text and to zero size without a style', () => {
+		const [image] = Text.fromNode(
+			createRun('', 'r:id="rId1" o:title="Title"'),
+			createContext()
+		).children.filter((child): child is Image => child instanceof Image);
+
+		expect(image.props.alt).toBe('Title');
+		expect(image.props.width.emu).toBe(0);
+		expect(image.props.height.emu).toBe(0);
+	});
+
+	it('does not read a w:pict without an image as an image', () => {
+		const text = Text.fromNode(
+			create(`
+				<w:r xmlns:w="${NamespaceUri.w}" xmlns:v="${NamespaceUri.v}">
+					<w:pict><v:rect style="width:12pt;height:12pt" /></w:pict>
+				</w:r>`),
+			createContext()
+		);
+
+		expect(text.children).toEqual([]);
+	});
+
+	it('reads a picture whose relationship is missing from the package without data', () => {
+		const [image] = Text.fromNode(
+			createRun('style="width:12pt;height:12pt"', 'r:id="rIdNope"'),
+			createContext()
+		).children.filter((child): child is Image => child instanceof Image);
+
+		expect(image.props.source).toBe('missing');
+		expect(image.props.data).toBeUndefined();
+		expect(image.props.externalUrl).toBeUndefined();
+	});
+
+	it('reads a picture with an external relationship without data and with its URL', () => {
+		const context = createContext();
+		context.relationships?.meta.push({
+			id: 'rIdExt',
+			type: RelationshipType.image,
+			target: 'https://example.com/picture.png',
+			isExternal: true,
+			isBinary: true,
+		});
+		const [image] = Text.fromNode(
+			createRun('style="width:12pt;height:12pt"', 'r:id="rIdExt"'),
+			context
+		).children.filter((child): child is Image => child instanceof Image);
+
+		expect(image.props.source).toBe('external');
+		expect(image.props.externalUrl).toBe('https://example.com/picture.png');
+		expect(image.props.data).toBeUndefined();
+	});
+
+	it('reads a picture with bytes as embedded', () => {
+		const [image] = Text.fromNode(
+			createRun('', 'r:id="rId1"'),
+			createContext()
+		).children.filter((child): child is Image => child instanceof Image);
+
+		expect(image.props.source).toBe('embedded');
+	});
+
+	it('does not read a w:pict whose only image data is nested in a text box as an image', () => {
+		const text = Text.fromNode(
+			create(`
+				<w:r xmlns:w="${NamespaceUri.w}" xmlns:v="${NamespaceUri.v}" xmlns:r="${NamespaceUri.r}">
+					<w:pict>
+						<v:shape style="width:12pt;height:12pt">
+							<v:textbox>
+								<v:shape><v:imagedata r:id="rId1" /></v:shape>
+							</v:textbox>
+						</v:shape>
+					</w:pict>
+				</w:r>`),
+			createContext()
+		);
+
+		expect(text.children).toEqual([]);
 	});
 });
