@@ -111,7 +111,7 @@ export class Field extends Component<FieldProps, FieldChild> {
 			FieldProps & { children: Node[] }
 		>(
 			`map {
-				"instruction": ./@${QNS.w}instruction/string(),
+				"instruction": ./@${QNS.w}instr/string(),
 				"isDirty": docxml:st-on-off(@${QNS.w}dirty),
 				"isLocked": docxml:st-on-off(@${QNS.w}fldLock),
 				"children": array{ ./(
