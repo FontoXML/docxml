@@ -8,6 +8,7 @@ import '../../comments/src/CommentRangeStart.ts';
 import '../../document/src/Text.ts';
 import './BookmarkRangeEnd.ts';
 import './BookmarkRangeStart.ts';
+import './Equation.ts';
 import './Field.ts';
 import './Hyperlink.ts';
 
@@ -44,6 +45,7 @@ import type { MoveToRangeEnd } from '../../track-changes/src/MoveToRangeEnd.ts';
 import type { MoveToRangeStart } from '../../track-changes/src/MoveToRangeStart.ts';
 import type { BookmarkRangeEnd } from './BookmarkRangeEnd.ts';
 import type { BookmarkRangeStart } from './BookmarkRangeStart.ts';
+import type { Equation } from './Equation.ts';
 import type { Field } from './Field.ts';
 import type { FieldRangeEnd } from './FieldRangeEnd.ts';
 import type { FieldRangeInstruction } from './FieldRangeInstruction.ts';
@@ -64,6 +66,7 @@ export type ParagraphChild =
 	| BookmarkRangeStart
 	| BookmarkRangeEnd
 	| Hyperlink
+	| Equation
 	| Field
 	| FieldRangeEnd
 	| FieldRangeStart
@@ -102,6 +105,7 @@ export class Paragraph extends Component<ParagraphProps, ParagraphChild> {
 		'CommentRangeEnd',
 		'CommentRangeStart',
 		'Hyperlink',
+		'Equation',
 		'Text',
 		'Field',
 		'FieldRangeStart',
@@ -217,7 +221,9 @@ export class Paragraph extends Component<ParagraphProps, ParagraphChild> {
 						${QNS.w}moveToRangeEnd | 
 						${QNS.w}moveFromRangeStart | 
 						${QNS.w}moveFromRangeEnd | 
-						${QNS.w}sdt
+						${QNS.w}sdt |
+						${QNS.m}oMath |
+						${QNS.m}oMathPara
 					) }
 				}
 			`,
