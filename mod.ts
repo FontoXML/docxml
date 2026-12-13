@@ -123,6 +123,11 @@ export {
 	type NonBreakingHyphenProps,
 } from './lib/components/document/src/NonBreakingHyphen.ts';
 export {
+	NoteReference,
+	type NoteReferenceProps,
+	type NoteType,
+} from './lib/components/document/src/NoteReference.ts';
+export {
 	Paragraph,
 	type ParagraphChild,
 	type ParagraphProps,
@@ -246,7 +251,11 @@ export {
 	type DocumentChild,
 	type DocumentXml,
 } from './lib/files/src/DocumentXml.ts';
-export { type FootnotesXml } from './lib/files/src/FootnotesXml.ts';
+export {
+	type Footnote,
+	type FootnoteChild,
+	type FootnotesXml,
+} from './lib/files/src/FootnotesXml.ts';
 export {
 	type FooterXml,
 	type HeaderFooterChild,
