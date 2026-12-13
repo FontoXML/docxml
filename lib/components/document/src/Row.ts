@@ -113,14 +113,7 @@ export class Row extends Component<RowProps, RowChild> {
 	 * Asserts whether or not a given XML node correlates with this component.
 	 */
 	static override matchesNode(node: Node): boolean {
-		return evaluateXPathToBoolean(
-			`
-				self::${QNS.w}tr and
-				not(./${QNS.w}trPr/${QNS.w}ins) and
-				not(./${QNS.w}trPr/${QNS.w}del)
-			`,
-			node
-		);
+		return evaluateXPathToBoolean(`self::${QNS.w}tr`, node);
 	}
 
 	/**
