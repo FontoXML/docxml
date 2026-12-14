@@ -36,6 +36,7 @@ import type { FootnoteContinuationSeparator } from './FootnoteContinuationSepara
 import type { FootnoteSeparator } from './FootnoteSeparator.ts';
 import type { Image } from './Image.ts';
 import type { NonBreakingHyphen } from './NonBreakingHyphen.ts';
+import { IS_CUSTOM_MARK_TEXT, type NoteReference } from './NoteReference.ts';
 import type { Symbol as CharSymbol } from './Symbol.ts';
 import type { Tab } from './Tab.ts';
 
@@ -53,6 +54,7 @@ export type TextChild =
 	| FootnoteContinuationSeparator
 	| Image
 	| NonBreakingHyphen
+	| NoteReference
 	// eslint-disable-next-line @typescript-eslint/ban-types
 	| CharSymbol
 	| Tab;
@@ -84,6 +86,7 @@ export class Text extends Component<TextProps, TextChild> {
 		'FootnoteContinuationSeparator',
 		'Image',
 		'NonBreakingHyphen',
+		'NoteReference',
 		'Symbol',
 		'Tab',
 	];
@@ -145,13 +148,15 @@ export class Text extends Component<TextProps, TextChild> {
 							${QNS.w}br,
 							${QNS.w}tab,
 							${QNS.w}drawing,
-							${QNS.w}t/text(),
+							${QNS.w}t[not(${IS_CUSTOM_MARK_TEXT})]/text(),
 							${QNS.w}fldChar,
 							${QNS.w}instrText,
 							${QNS.w}noBreakHyphen,
 							${QNS.w}separator,
 							${QNS.w}continuationSeparator,
-							${QNS.w}sym
+							${QNS.w}sym,
+							${QNS.w}footnoteReference,
+							${QNS.w}endnoteReference
 						)
 					}
 				}
