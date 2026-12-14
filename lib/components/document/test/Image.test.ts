@@ -187,6 +187,114 @@ describe('Image borders', () => {
 	});
 });
 
+describe('Image source', () => {
+	function createDrawing(blipAttributes: string) {
+		return create(`
+			<w:drawing xmlns:w="${NamespaceUri.w}" xmlns:wp="${NamespaceUri.wp}" xmlns:a="${NamespaceUri.a}" xmlns:pic="${NamespaceUri.pic}" xmlns:r="${NamespaceUri.r}">
+				<wp:inline>
+					<wp:extent cx="360000" cy="360000" />
+					<wp:docPr id="1" name="Title" />
+					<a:graphic>
+						<a:graphicData uri="${NamespaceUri.pic}">
+							<pic:pic>
+								<pic:blipFill>
+									<a:blip ${blipAttributes} />
+								</pic:blipFill>
+							</pic:pic>
+						</a:graphicData>
+					</a:graphic>
+				</wp:inline>
+			</w:drawing>`);
+	}
+
+	function createContextWithExternalImage(): ComponentContext {
+		const context = createContext();
+		context.relationships?.meta.push({
+			id: 'rIdExternal',
+			type: RelationshipType.image,
+			target: 'https://example.com/picture.png',
+			isExternal: true,
+			isBinary: true,
+		});
+		return context;
+	}
+
+	it('is embedded for a picture with bytes in the package', () => {
+		const { props } = Image.fromNode(
+			createDrawing('r:embed="rId1"'),
+			createContext()
+		);
+
+		expect(props.source).toBe('embedded');
+		expect(props.externalUrl).toBeUndefined();
+	});
+
+	it('is missing for an r:embed that points to a relationship that does not exist', () => {
+		const { props } = Image.fromNode(
+			createDrawing('r:embed="rIdNope"'),
+			createContext()
+		);
+
+		expect(props.source).toBe('missing');
+		expect(props.externalUrl).toBeUndefined();
+	});
+
+	it('is missing for a blip without r:embed and r:link', () => {
+		const { props } = Image.fromNode(createDrawing(''), createContext());
+
+		expect(props.source).toBe('missing');
+	});
+
+	it('is external, with its target, for an r:embed that points to an external relationship', () => {
+		const { props } = Image.fromNode(
+			createDrawing('r:embed="rIdExternal"'),
+			createContextWithExternalImage()
+		);
+
+		expect(props.source).toBe('external');
+		expect(props.externalUrl).toBe('https://example.com/picture.png');
+	});
+
+	it('is external, with its target, for a picture that is only linked with r:link', () => {
+		const { props } = Image.fromNode(
+			createDrawing('r:link="rIdExternal"'),
+			createContextWithExternalImage()
+		);
+
+		expect(props.source).toBe('external');
+		expect(props.externalUrl).toBe('https://example.com/picture.png');
+	});
+
+	it('is missing for an r:link that points to a relationship that does not exist', () => {
+		const { props } = Image.fromNode(
+			createDrawing('r:link="rIdNope"'),
+			createContextWithExternalImage()
+		);
+
+		expect(props.source).toBe('missing');
+	});
+
+	it('is external for a missing r:embed when r:link points to an external relationship', () => {
+		const { props } = Image.fromNode(
+			createDrawing('r:embed="rIdNope" r:link="rIdExternal"'),
+			createContextWithExternalImage()
+		);
+
+		expect(props.source).toBe('external');
+		expect(props.externalUrl).toBe('https://example.com/picture.png');
+	});
+
+	it('stays embedded when r:link is also present next to a good r:embed', async () => {
+		const { props } = Image.fromNode(
+			createDrawing('r:embed="rId1" r:link="rIdExternal"'),
+			createContextWithExternalImage()
+		);
+
+		expect(props.source).toBe('embedded');
+		expect(await props.data).toEqual(new TextEncoder().encode('x'));
+	});
+});
+
 describe('Image without data', () => {
 	function createDrawing(blipAttributes: string) {
 		return create(`
