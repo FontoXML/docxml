@@ -121,8 +121,8 @@ export class Field extends Component<FieldProps, FieldChild> {
 					${QNS.w}ins |
 					${QNS.w}commentRangeStart |
 					${QNS.w}commentRangeEnd |
-					${QNS.w}bookmarkRangeStart |
-					${QNS.w}bookmarkRangeEnd
+					${QNS.w}bookmarkStart |
+					${QNS.w}bookmarkEnd
 				) }
 			}`,
 			node
