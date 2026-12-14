@@ -201,3 +201,200 @@ describe('Relationships of a type docxml does not know', () => {
 		});
 	}
 });
+
+describe('Relationships of a part docxml keeps without understanding it', () => {
+	const workbookBytes = new Uint8Array([80, 75, 3, 4, 9, 8, 7]);
+	const styleBytes = new TextEncoder().encode('<cs:chartStyle/>');
+	const chartRelationshipsLocation = 'word/charts/_rels/chart1.xml.rels';
+	const chart = OPAQUE_PARTS[0];
+
+	async function createArchiveWithChartThatHasRelationships() {
+		const archive = await createArchiveWithOpaquePart(
+			chart,
+			new TextEncoder().encode('<c:chartSpace/>')
+		);
+		archive.addTextFile(
+			chartRelationshipsLocation,
+			`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+			<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+				<Relationship Id="rId1" Type="${OFFICE_DOCUMENT_RELATIONSHIPS}/package" Target="../embeddings/Microsoft_Excel_Sheet1.xlsx"/>
+				<Relationship Id="rId2" Type="${MICROSOFT_RELATIONSHIPS}/2011/relationships/chartStyle" Target="style1.xml"/>
+			</Relationships>`
+		);
+		archive.addBinaryFile(
+			'word/embeddings/Microsoft_Excel_Sheet1.xlsx',
+			Promise.resolve(workbookBytes)
+		);
+		archive.addBinaryFile(
+			'word/charts/style1.xml',
+			Promise.resolve(styleBytes)
+		);
+		archive.addTextFile(
+			FileLocation.contentTypes,
+			(await archive.readText(FileLocation.contentTypes)).replace(
+				'</Types>',
+				`<Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/><Override PartName="/word/charts/style1.xml" ContentType="application/vnd.ms-office.chartstyle+xml"/></Types>`
+			)
+		);
+		await archive.asUint8Array();
+		return archive;
+	}
+
+	it('keeps the parts a chart points at when the package is written back', async () => {
+		const docx = await Docx.fromArchive(
+			await createArchiveWithChartThatHasRelationships()
+		);
+		const written = await docx.toArchive();
+		await written.asUint8Array();
+
+		expect(
+			written.$$$fileNames['word/embeddings/Microsoft_Excel_Sheet1.xlsx']
+		).toEqual(workbookBytes);
+		expect(written.$$$fileNames['word/charts/style1.xml']).toEqual(
+			styleBytes
+		);
+		const chartRelationships = new TextDecoder().decode(
+			written.$$$fileNames[chartRelationshipsLocation]
+		);
+		expect(chartRelationships).toContain(
+			`Type="${OFFICE_DOCUMENT_RELATIONSHIPS}/package" Target="../embeddings/Microsoft_Excel_Sheet1.xlsx"`
+		);
+		expect(chartRelationships).toContain('Target="style1.xml"');
+	});
+
+	it('registers the content types of the parts a chart points at', async () => {
+		const docx = await Docx.fromArchive(
+			await createArchiveWithChartThatHasRelationships()
+		);
+		const written = await docx.toArchive();
+		await written.asUint8Array();
+
+		const contentTypes = new TextDecoder().decode(
+			written.$$$fileNames[FileLocation.contentTypes]
+		);
+		expect(contentTypes).toContain(
+			'PartName="/word/charts/style1.xml" ContentType="application/vnd.ms-office.chartstyle+xml"'
+		);
+		expect(contentTypes).toContain(
+			'PartName="/word/embeddings/Microsoft_Excel_Sheet1.xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'
+		);
+	});
+
+	const chartContentTypes = (location: string) =>
+		`<Override PartName="/${location}" ContentType="${chart.contentType}"/>`;
+
+	async function createArchiveWithChartRelationships(
+		relationshipsXml: string,
+		extraContentTypes = ''
+	) {
+		const archive = await createArchiveWithOpaquePart(
+			chart,
+			new TextEncoder().encode('<c:chartSpace/>')
+		);
+		archive.addTextFile(
+			chartRelationshipsLocation,
+			`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+			<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationshipsXml}</Relationships>`
+		);
+		archive.addTextFile(
+			FileLocation.contentTypes,
+			(await archive.readText(FileLocation.contentTypes)).replace(
+				'</Types>',
+				`${extraContentTypes}</Types>`
+			)
+		);
+		await archive.asUint8Array();
+		return archive;
+	}
+
+	const brokenTarget = `<Relationship Id="rId9" Type="${OFFICE_DOCUMENT_RELATIONSHIPS}/package" Target="../embeddings/broken.xlsx"/>`;
+	const goodTarget = `<Relationship Id="rId2" Type="${MICROSOFT_RELATIONSHIPS}/2011/relationships/chartStyle" Target="style1.xml"/>`;
+
+	async function expectPackageOpensAndKeepsOnlyReadableRelationship(
+		archive: Awaited<ReturnType<typeof createArchiveWithChartRelationships>>
+	) {
+		archive.addBinaryFile(
+			'word/charts/style1.xml',
+			Promise.resolve(styleBytes)
+		);
+		archive.addTextFile(
+			FileLocation.contentTypes,
+			(await archive.readText(FileLocation.contentTypes)).replace(
+				'</Types>',
+				chartContentTypes('word/charts/style1.xml').replace(
+					chart.contentType,
+					'application/vnd.ms-office.chartstyle+xml'
+				) + '</Types>'
+			)
+		);
+		await archive.asUint8Array();
+
+		const docx = await Docx.fromArchive(archive);
+		const written = await docx.toArchive();
+		await written.asUint8Array();
+
+		const chartRelationships = new TextDecoder().decode(
+			written.$$$fileNames[chartRelationshipsLocation]
+		);
+		expect(chartRelationships).toContain('Target="style1.xml"');
+		expect(chartRelationships).not.toContain('broken.xlsx');
+		expect(written.$$$fileNames['word/charts/style1.xml']).toEqual(
+			styleBytes
+		);
+	}
+
+	it('opens the package when a part a chart points at is missing, leaving that relationship out', async () => {
+		await expectPackageOpensAndKeepsOnlyReadableRelationship(
+			await createArchiveWithChartRelationships(
+				brokenTarget + goodTarget,
+				'<Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>'
+			)
+		);
+	});
+
+	it('opens the package when a part a chart points at has no content type, leaving that relationship out', async () => {
+		const archive = await createArchiveWithChartRelationships(
+			brokenTarget + goodTarget
+		);
+		archive.addBinaryFile(
+			'word/embeddings/broken.xlsx',
+			Promise.resolve(workbookBytes)
+		);
+		await expectPackageOpensAndKeepsOnlyReadableRelationship(archive);
+	});
+
+	it('opens the package and writes both parts back when two kept parts point at each other', async () => {
+		const archive = await createArchiveWithChartRelationships(
+			`<Relationship Id="rId1" Type="${OFFICE_DOCUMENT_RELATIONSHIPS}/chart" Target="chart2.xml"/>`,
+			chartContentTypes('word/charts/chart2.xml')
+		);
+		archive.addBinaryFile(
+			'word/charts/chart2.xml',
+			Promise.resolve(new TextEncoder().encode('<c:chartSpace/>'))
+		);
+		archive.addTextFile(
+			'word/charts/_rels/chart2.xml.rels',
+			`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+			<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+				<Relationship Id="rId1" Type="${OFFICE_DOCUMENT_RELATIONSHIPS}/chart" Target="chart1.xml"/>
+			</Relationships>`
+		);
+		await archive.asUint8Array();
+
+		const docx = await Docx.fromArchive(archive);
+		const written = await docx.toArchive();
+		await written.asUint8Array();
+
+		expect(
+			new TextDecoder().decode(
+				written.$$$fileNames[chartRelationshipsLocation]
+			)
+		).toContain('Target="chart2.xml"');
+		expect(
+			new TextDecoder().decode(
+				written.$$$fileNames['word/charts/_rels/chart2.xml.rels']
+			)
+		).toContain('Target="chart1.xml"');
+		expect(written.$$$fileNames['word/charts/chart2.xml']).toBeDefined();
+	});
+});
