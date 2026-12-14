@@ -52,6 +52,11 @@ type AbstractNumbering = {
 			| 'upperRoman'
 			| 'none'
 			| null;
+		/**
+		 * The identifier of the paragraph style linked to this level. A paragraph in that style takes
+		 * its numbering level from this level.
+		 */
+		style?: string | null;
 		affix: string | null;
 		alignment: 'left' | 'right' | 'center' | 'both' | null;
 		paragraph?: ParagraphProperties | null;
@@ -150,6 +155,9 @@ export class NumberingXml extends XmlFile {
 									if (exists($lvl('format'))) then element ${QNS.w}numFmt {
 										attribute ${QNS.w}val { $lvl('format') }
 									} else (),
+									if (exists($lvl('style'))) then element ${QNS.w}pStyle {
+										attribute ${QNS.w}val { $lvl('style') }
+									} else (),
 									if (exists($lvl('affix'))) then element ${QNS.w}lvlText {
 										attribute ${QNS.w}val { $lvl('affix') }
 									} else (),
@@ -216,6 +224,7 @@ export class NumberingXml extends XmlFile {
 					"levels": array {./${QNS.w}lvl/map {
 						"start": ./${QNS.w}start/@${QNS.w}val/number(),
 						"format": ./${QNS.w}numFmt/@${QNS.w}val/string(),
+						"style": ./${QNS.w}pStyle/@${QNS.w}val/string(),
 						"affix": ./${QNS.w}lvlText/@${QNS.w}val/string(),
 						"alignment": ./${QNS.w}lvlJc/@${QNS.w}val/string(),
 						"pPr": ./${QNS.w}pPr,
