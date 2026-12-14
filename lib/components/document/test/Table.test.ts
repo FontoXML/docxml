@@ -4,9 +4,13 @@ import { describe, it } from 'std/testing/bdd';
 
 import { Archive } from '../../../classes/src/Archive.ts';
 import type { ComponentContext } from '../../../classes/src/Component.ts';
-import { create } from '../../../utilities/src/dom.ts';
+import { create, serialize } from '../../../utilities/src/dom.ts';
 import { twip } from '../../../utilities/src/length.ts';
-import { NamespaceUri } from '../../../utilities/src/namespaces.ts';
+import { NamespaceUri, QNS } from '../../../utilities/src/namespaces.ts';
+import { evaluateXPathToString } from '../../../utilities/src/xquery.ts';
+import type { Cell } from '../src/Cell.ts';
+import { Paragraph } from '../src/Paragraph.ts';
+import type { Row } from '../src/Row.ts';
 import { Table } from '../src/Table.ts';
 
 const emptyContext: ComponentContext = {
@@ -204,5 +208,53 @@ describe('Table', () => {
 		expect(cell.props.colSpan).toBe(2);
 		expect(cell.props.rowSpan).toBe(1);
 		expect(cell.children).toHaveLength(1);
+	});
+});
+
+describe('Table with a nested table in a cell', () => {
+	const table = Table.fromNode(
+		create(`
+			<w:tbl xmlns:w="${NamespaceUri.w}">
+				<w:tblGrid>
+					<w:gridCol w:w="4320"/>
+				</w:tblGrid>
+				<w:tr>
+					<w:tc>
+						<w:p><w:r><w:t>Before</w:t></w:r></w:p>
+						<w:tbl>
+							<w:tblGrid>
+								<w:gridCol w:w="2160"/>
+							</w:tblGrid>
+							<w:tr>
+								<w:tc>
+									<w:p><w:r><w:t>Inner</w:t></w:r></w:p>
+								</w:tc>
+							</w:tr>
+						</w:tbl>
+						<w:p><w:r><w:t>After</w:t></w:r></w:p>
+					</w:tc>
+				</w:tr>
+			</w:tbl>
+		`),
+		emptyContext
+	);
+	const outerCell = (table.children[0] as Row).children[0] as Cell;
+
+	it('parses the nested table as a child of the cell, between its paragraphs', () => {
+		expect(outerCell.children).toHaveLength(3);
+		expect(outerCell.children[0]).toBeInstanceOf(Paragraph);
+		expect(outerCell.children[1]).toBeInstanceOf(Table);
+		expect(outerCell.children[2]).toBeInstanceOf(Paragraph);
+	});
+
+	it('serializes the nested table in place', async () => {
+		const node = await table.toNode([]);
+		expect(serialize(node)).toContain('Inner');
+		expect(
+			evaluateXPathToString(
+				`string-join(./${QNS.w}tr/${QNS.w}tc/*/local-name(), ' ')`,
+				node
+			)
+		).toBe('tcPr p tbl p');
 	});
 });

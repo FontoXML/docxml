@@ -254,7 +254,7 @@ export class Cell extends Component<CellProps, CellChild> {
 						then ./${QNS.w}tcPr/${QNS.w}gridSpan/@${QNS.w}val/number()
 						else 1,
 					"rowSpan": $rowEnd - $rowStart,
-					"children": array{ ./(${QNS.w}p) },
+					"children": array{ ./(${QNS.w}p | ${QNS.w}tbl) },
 					"shading": ./${QNS.w}tcPr/${QNS.w}shd/docxml:ct-shd(.),
 					"borders": ./${QNS.w}tcPr/${QNS.w}tcBorders/map {
 						"top": docxml:ct-border(${QNS.w}top),
