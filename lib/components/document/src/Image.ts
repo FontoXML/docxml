@@ -414,6 +414,11 @@ export class Image extends Component<ImageProps, ImageChild> {
 			inlineNode
 		);
 
+		const alt = evaluateXPathToString(
+			`./${QNS.wp}docPr/@descr/string()`,
+			inlineNode
+		);
+
 		const width = emu(
 			evaluateXPathToNumber(`./${QNS.wp}extent/@cx/number()`, inlineNode)
 		);
@@ -452,6 +457,7 @@ export class Image extends Component<ImageProps, ImageChild> {
 			data: main.data,
 			dataExtensions,
 			title,
+			alt,
 			width,
 			height,
 			border: extractBorderFromPicNode(picNode),

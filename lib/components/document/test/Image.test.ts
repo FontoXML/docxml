@@ -186,3 +186,30 @@ describe('Image borders', () => {
 		expect(image.props.border).toBe(null);
 	});
 });
+
+describe('Image alt text', () => {
+	it('parses the alt text from wp:docPr/@descr', () => {
+		const image = Image.fromNode(
+			create(`
+				<w:drawing xmlns:w="${NamespaceUri.w}" xmlns:wp="${NamespaceUri.wp}" xmlns:a="${NamespaceUri.a}" xmlns:pic="${NamespaceUri.pic}" xmlns:r="${NamespaceUri.r}">
+					<wp:inline>
+						<wp:extent cx="360000" cy="360000" />
+						<wp:docPr id="1" name="Title" descr="A red square" />
+						<a:graphic>
+							<a:graphicData uri="${NamespaceUri.pic}">
+								<pic:pic>
+									<pic:blipFill>
+										<a:blip r:embed="rId1" />
+									</pic:blipFill>
+								</pic:pic>
+							</a:graphicData>
+						</a:graphic>
+					</wp:inline>
+				</w:drawing>`),
+			createContext()
+		);
+
+		expect(image.props.title).toBe('Title');
+		expect(image.props.alt).toBe('A red square');
+	});
+});
