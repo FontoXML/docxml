@@ -52,6 +52,10 @@ type AbstractNumbering = {
 			| 'upperRoman'
 			| 'none'
 			| null;
+		/**
+		 * What follows the number before the paragraph text. Word uses a tab when this is absent.
+		 */
+		suffix?: 'tab' | 'space' | 'nothing' | null;
 		affix: string | null;
 		alignment: 'left' | 'right' | 'center' | 'both' | null;
 		paragraph?: ParagraphProperties | null;
@@ -150,6 +154,9 @@ export class NumberingXml extends XmlFile {
 									if (exists($lvl('format'))) then element ${QNS.w}numFmt {
 										attribute ${QNS.w}val { $lvl('format') }
 									} else (),
+									if (exists($lvl('suffix'))) then element ${QNS.w}suff {
+										attribute ${QNS.w}val { $lvl('suffix') }
+									} else (),
 									if (exists($lvl('affix'))) then element ${QNS.w}lvlText {
 										attribute ${QNS.w}val { $lvl('affix') }
 									} else (),
@@ -216,6 +223,7 @@ export class NumberingXml extends XmlFile {
 					"levels": array {./${QNS.w}lvl/map {
 						"start": ./${QNS.w}start/@${QNS.w}val/number(),
 						"format": ./${QNS.w}numFmt/@${QNS.w}val/string(),
+						"suffix": ./${QNS.w}suff/@${QNS.w}val/string(),
 						"affix": ./${QNS.w}lvlText/@${QNS.w}val/string(),
 						"alignment": ./${QNS.w}lvlJc/@${QNS.w}val/string(),
 						"pPr": ./${QNS.w}pPr,
