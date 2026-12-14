@@ -2,6 +2,7 @@
 // definitions, components register themselves in a side-effect of their module.
 import './Break.ts';
 import './DrawingObject.ts';
+import './EmbeddedObject.ts';
 import './FieldRangeEnd.ts';
 import './FieldRangeInstruction.ts';
 import './FieldRangeSeparator.ts';
@@ -30,6 +31,7 @@ import { QNS } from '../../../utilities/src/namespaces.ts';
 import { evaluateXPathToMap } from '../../../utilities/src/xquery.ts';
 import type { Break } from './Break.ts';
 import type { DrawingObject } from './DrawingObject.ts';
+import type { EmbeddedObject } from './EmbeddedObject.ts';
 import type { FieldRangeEnd } from './FieldRangeEnd.ts';
 import type { FieldRangeInstruction } from './FieldRangeInstruction.ts';
 import type { FieldRangeSeparator } from './FieldRangeSeparator.ts';
@@ -48,6 +50,7 @@ export type TextChild =
 	| string
 	| Break
 	| DrawingObject
+	| EmbeddedObject
 	| FieldRangeEnd
 	| FieldRangeInstruction
 	| FieldRangeSeparator
@@ -80,6 +83,7 @@ export class Text extends Component<TextProps, TextChild> {
 	public static override readonly children: string[] = [
 		'Break',
 		'DrawingObject',
+		'EmbeddedObject',
 		'FieldRangeEnd',
 		'FieldRangeInstruction',
 		'FieldRangeSeparator',
@@ -149,6 +153,7 @@ export class Text extends Component<TextProps, TextChild> {
 							${QNS.w}br,
 							${QNS.w}tab,
 							${QNS.w}drawing,
+							${QNS.w}object,
 							${QNS.w}t/text(),
 							${QNS.w}fldChar,
 							${QNS.w}instrText,
