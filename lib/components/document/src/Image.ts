@@ -81,7 +81,13 @@ export type ImageBorder = {
  * A type describing the props accepted by {@link Image}.
  */
 export type ImageProps = {
-	data: Promise<Uint8Array>;
+	/**
+	 * The bytes of the picture. Absent for a picture read from an existing DOCX file that has no
+	 * bytes inside the package: its `r:embed` points to a relationship that does not exist or to an
+	 * external file, or it is only linked with `r:link`. Such an image keeps its size and title,
+	 * but cannot be written back to a DOCX file.
+	 */
+	data?: Promise<Uint8Array>;
 	mime?: FileMime;
 	dataExtensions?: DataExtensions;
 	title?: null | string;
@@ -145,8 +151,14 @@ export class Image extends Component<ImageProps, ImageChild> {
 			},
 			get mime() {
 				if (embedMeta.mime === null) {
+					const { data: promisedData } = props;
+					if (!promisedData) {
+						throw new Error(
+							'An image without data has no mime type'
+						);
+					}
 					embedMeta.mime = new Promise((resolve) => {
-						props.data.then((data) => {
+						promisedData.then((data) => {
 							resolve(getMimeTypeForUint8Array(data));
 						});
 					});
@@ -204,11 +216,15 @@ export class Image extends Component<ImageProps, ImageChild> {
 	 * recorded to the relationship XML.
 	 */
 	public override async ensureRelationship(relationships: RelationshipsXml) {
+		const { data } = this.props;
+		if (!data) {
+			throw new Error('Cannot serialize an image that has no data');
+		}
 		const { location, mime, extensions } = this.meta;
 
 		this.#meta.relationshipId = relationships.add(
 			RelationshipType.image,
-			BinaryFile.fromData(this.props.data, location, await mime)
+			BinaryFile.fromData(data, location, await mime)
 		);
 
 		const { svg } = extensions;
@@ -449,15 +465,17 @@ export class Image extends Component<ImageProps, ImageChild> {
 		}
 
 		const image = new Image({
-			data: main.data,
+			data: main?.data,
 			dataExtensions,
 			title,
 			width,
 			height,
 			border: extractBorderFromPicNode(picNode),
-			relationshipId: main.relationshipId,
+			relationshipId: main?.relationshipId,
 		});
-		image.#meta.location = main.location;
+		if (main) {
+			image.#meta.location = main.location;
+		}
 		if (svg) {
 			const { svg: svgMeta } = image.#meta.extensions;
 			// We are certain that if we pass `dataExtensions` with `svg` in it
@@ -499,11 +517,14 @@ function extractBorderFromPicNode(picNode: Node | null): ImageBorder | null {
 }
 
 type ExtractedBlipNodeData = {
+	/**
+	 * Null when the picture has no bytes inside the package.
+	 */
 	main: {
 		data: Promise<Uint8Array>;
 		location: string;
 		relationshipId?: string;
-	};
+	} | null;
 	svg?: {
 		data: Promise<string>;
 		location: string;
@@ -519,7 +540,11 @@ function extractDataFromBlipNode(
 		`@${QNS.r}embed/string()`,
 		blipNode
 	);
-	const location = relationships.getTarget(blipEmbedRel);
+	const embedMeta = relationships.meta.find(({ id }) => id === blipEmbedRel);
+	if (!embedMeta || embedMeta.isExternal) {
+		return { main: null };
+	}
+	const location = embedMeta.target;
 	const data = archive.readBinary(location);
 
 	const allLocationsAndData: ExtractedBlipNodeData = {
