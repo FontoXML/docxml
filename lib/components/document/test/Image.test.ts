@@ -186,3 +186,36 @@ describe('Image borders', () => {
 		expect(image.props.border).toBe(null);
 	});
 });
+
+describe('Image in a floating drawing', () => {
+	it('parses a picture inside a wp:anchor', () => {
+		const image = Image.fromNode(
+			create(`
+				<w:drawing xmlns:w="${NamespaceUri.w}" xmlns:wp="${NamespaceUri.wp}" xmlns:a="${NamespaceUri.a}" xmlns:pic="${NamespaceUri.pic}" xmlns:r="${NamespaceUri.r}">
+					<wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">
+						<wp:simplePos x="0" y="0" />
+						<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>
+						<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>
+						<wp:extent cx="720000" cy="360000" />
+						<wp:wrapSquare wrapText="bothSides" />
+						<wp:docPr id="1" name="Title" />
+						<a:graphic>
+							<a:graphicData uri="${NamespaceUri.pic}">
+								<pic:pic>
+									<pic:blipFill>
+										<a:blip r:embed="rId1" />
+									</pic:blipFill>
+								</pic:pic>
+							</a:graphicData>
+						</a:graphic>
+					</wp:anchor>
+				</w:drawing>`),
+			createContext()
+		);
+
+		expect(image.meta.relationshipId).toBe('rId1');
+		expect(image.props.width.emu).toBe(720000);
+		expect(image.props.height.emu).toBe(360000);
+		expect(image.props.title).toBe('Title');
+	});
+});
